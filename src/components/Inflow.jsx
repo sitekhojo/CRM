@@ -16,6 +16,8 @@ const ymOf = d => istDay(d.created_at).slice(0, 7)
 const ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 7) }
 const ymLabel = (ym, short) => new Date(ym + '-01T12:00:00Z').toLocaleDateString('en-IN', { month: short ? 'short' : 'long', year: short ? '2-digit' : 'numeric' })
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0)
+const SHORT = { feas: 'Feasibility', loi: 'LOI / Agr.', ho: 'Handover+' }
+const Bar = ({ n, of }) => <div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-navy-900/70" style={{ width: `${of ? (100 * n) / of : 0}%` }} /></div><span className="w-9 text-right text-[11px] text-slate-500">{of ? Math.round((100 * n) / of) : 0}%</span></div>
 const GROUPS = [['owner', 'Person'], ['city', 'City'], ['site_type', 'Site type']]
 const isDrop = d => d.stage_category === 'dropped'
 
@@ -89,7 +91,7 @@ export default function Inflow() {
   if (loading || !m) return <PageLoader />
   const show = (title, rows) => setList(list?.title === title ? null : { title, rows })
   const N = ({ title, rows, cls = 'text-slate-700', q }) => rows.length
-    ? <><button onClick={() => show(title, rows)} className={`font-semibold underline decoration-dotted ${cls}`}>{rows.length}</button>{q && m.sum(rows) > 0 && <p className="text-[10px] leading-tight text-slate-400">{fmtNum(m.sum(rows))} QIS</p>}</>
+    ? <><button onClick={() => show(title, rows)} className={`font-semibold hover:underline ${cls}`}>{rows.length}</button>{q && m.sum(rows) > 0 && <p className="text-[10px] leading-tight text-slate-400">{fmtNum(m.sum(rows))} QIS</p>}</>
     : <span className="text-slate-300">—</span>
   const mLabel = ymLabel(ym)
   const exportXlsx = () => exportRows(m.month.map(d => ({ ...d, source: m.src(d) === 'log' ? 'Log visit' : 'Direct', created: istDay(d.created_at), qis: qisOf(d), kind: d.record_type === 'lead' ? 'Lead' : 'Deal' })),
@@ -121,68 +123,104 @@ export default function Inflow() {
         <button onClick={() => show(`Dropped · created ${mLabel}`, m.drop)} className="card bg-slate-50 p-4 text-left hover:shadow-md"><p className="text-xs font-semibold text-slate-500">Dropped since</p><p className="text-2xl font-extrabold text-slate-500">{m.drop.length}</p><p className="text-xs text-slate-400">not in any total</p></button>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-5">
-        <div className="card overflow-x-auto xl:col-span-2">
-          <p className="px-4 pt-3 text-sm font-extrabold text-navy-900">Current stage of {mLabel}'s inflow</p>
-          <table className="mt-2 w-full text-sm">
-            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-              <tr><th className="px-4 py-2 text-left">Stage today</th><th className="px-2 text-right">Leads</th><th className="px-2 text-right">Deals</th><th className="px-2 text-right">Total</th><th className="px-2 text-right text-emerald-700">Log</th><th className="px-2 text-right text-amber-600">Direct</th><th className="px-4 text-right">Avg days</th></tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {m.stages.map(s => {
-                const avg = s.rows.reduce((a, d) => a + (Number(d.days_in_stage) || 0), 0) / s.rows.length
-                return (
-                  <tr key={s.id}>
-                    <td className="px-4 py-1.5"><StageBadge name={s.name} color={s.color} /></td>
-                    <td className="px-2 text-right"><N title={`${s.name} · leads`} rows={s.rows.filter(d => d.record_type === 'lead')} /></td>
-                    <td className="px-2 text-right"><N title={`${s.name} · deals`} rows={s.rows.filter(d => d.record_type !== 'lead')} /></td>
-                    <td className="px-2 text-right font-extrabold text-navy-900"><N title={s.name} rows={s.rows} cls="text-navy-900" q /></td>
-                    <td className="px-2 text-right"><N title={`${s.name} · via Log visit`} rows={s.rows.filter(d => m.src(d) === 'log')} cls="text-emerald-700" /></td>
-                    <td className="px-2 text-right"><N title={`${s.name} · added directly`} rows={s.rows.filter(d => m.src(d) === 'direct')} cls="text-amber-600" /></td>
-                    <td className="px-4 text-right text-slate-500">{Math.round(avg)}</td>
-                  </tr>
-                )
-              })}
-              {!m.stages.length && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">Nothing created in {mLabel}.</td></tr>}
-            </tbody>
-            <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
-              <tr><td className="px-4 py-2">Total (excl. dropped)</td><td className="px-2 text-right">{m.leads.length}</td><td className="px-2 text-right">{m.dls.length}</td><td className="px-2 text-right">{m.act.length}<p className="text-[10px] leading-tight text-slate-400">{fmtNum(m.sum(m.act))} QIS</p></td><td className="px-2 text-right text-emerald-700">{m.log.length}</td><td className="px-2 text-right text-amber-600">{m.direct.length}</td><td /></tr>
-              {m.drop.length > 0 && <tr className="text-slate-400"><td className="px-4 pb-2 font-semibold">Dropped (info only)</td><td className="px-2 text-right">{m.drop.filter(d => d.record_type === 'lead').length || '—'}</td><td className="px-2 text-right">{m.drop.filter(d => d.record_type !== 'lead').length || '—'}</td><td className="px-2 text-right"><N title="Dropped" rows={m.drop} cls="text-slate-500" /></td><td className="px-2 text-right">{m.drop.filter(d => m.src(d) === 'log').length || '—'}</td><td className="px-2 text-right">{m.drop.filter(d => m.src(d) === 'direct').length || '—'}</td><td /></tr>}
-            </tfoot>
-          </table>
-        </div>
+      <div className="card overflow-x-auto">
+        <p className="px-4 pt-3 text-sm font-extrabold text-navy-900">Where {mLabel}'s inflow stands today</p>
+        <table className="mt-2 w-full whitespace-nowrap text-sm tabular-nums">
+          <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
+            <tr><th className="px-4 py-2 text-left">Stage today</th><th className="w-20 px-3 text-right">Leads</th><th className="w-20 px-3 text-right">Deals</th><th className="w-20 px-3 text-right">Total</th><th className="w-48 px-3 text-left">Share</th><th className="w-20 px-3 text-right">QIS</th>
+              <th className="w-24 px-3 text-right text-emerald-700">Via Log</th><th className="w-24 px-3 text-right text-amber-600">Direct</th><th className="w-28 px-4 text-right">Avg days in stage</th></tr>
+          </thead>
+          {BUCKETS.map(([b, bl]) => {
+            const ss = m.stages.filter(s => bucketOf(s.rows[0]) === b)
+            if (!ss.length) return null
+            const rows = ss.flatMap(s => s.rows)
+            return (
+              <tbody key={b} className="divide-y divide-slate-100 border-t border-slate-200">
+                <tr className="bg-slate-50/60 text-xs font-bold text-slate-600">
+                  <td className="px-4 py-1.5 uppercase tracking-wide">{bl}</td>
+                  <td className="px-3 text-right">{rows.filter(d => d.record_type === 'lead').length || '—'}</td><td className="px-3 text-right">{rows.filter(d => d.record_type !== 'lead').length || '—'}</td>
+                  <td className="px-3 text-right text-navy-900"><N title={bl} rows={rows} cls="text-navy-900" /></td>
+                  <td className="px-3"><Bar n={rows.length} of={m.act.length} /></td>
+                  <td className="px-3 text-right">{fmtNum(m.sum(rows))}</td>
+                  <td className="px-3 text-right text-emerald-700">{rows.filter(d => m.src(d) === 'log').length || '—'}</td><td className="px-3 text-right text-amber-600">{rows.filter(d => m.src(d) === 'direct').length || '—'}</td><td />
+                </tr>
+                {ss.length > 1 || ss[0].name !== bl ? ss.map(s => {
+                  const avg = s.rows.reduce((a, d) => a + (Number(d.days_in_stage) || 0), 0) / s.rows.length
+                  return (
+                    <tr key={s.id}>
+                      <td className="py-1.5 pl-8 pr-4 text-slate-700"><span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}</td>
+                      <td className="px-3 text-right"><N title={`${s.name} · leads`} rows={s.rows.filter(d => d.record_type === 'lead')} cls="text-violet-700" /></td>
+                      <td className="px-3 text-right"><N title={`${s.name} · deals`} rows={s.rows.filter(d => d.record_type !== 'lead')} cls="text-sky-700" /></td>
+                      <td className="px-3 text-right font-bold"><N title={s.name} rows={s.rows} cls="text-navy-900" /></td>
+                      <td className="px-3" />
+                      <td className="px-3 text-right text-slate-500">{m.sum(s.rows) ? fmtNum(m.sum(s.rows)) : '—'}</td>
+                      <td className="px-3 text-right"><N title={`${s.name} · via Log visit`} rows={s.rows.filter(d => m.src(d) === 'log')} cls="text-emerald-700" /></td>
+                      <td className="px-3 text-right"><N title={`${s.name} · added directly`} rows={s.rows.filter(d => m.src(d) === 'direct')} cls="text-amber-600" /></td>
+                      <td className="px-4 text-right text-slate-500">{Math.round(avg)}</td>
+                    </tr>
+                  )
+                }) : null}
+              </tbody>
+            )
+          })}
+          {!m.stages.length && <tbody><tr><td colSpan={9} className="px-4 py-6 text-center text-slate-400">Nothing created in {mLabel}.</td></tr></tbody>}
+          <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+            <tr><td className="px-4 py-2">Total (excl. dropped)</td><td className="px-3 text-right text-violet-700">{m.leads.length}</td><td className="px-3 text-right text-sky-700">{m.dls.length}</td><td className="px-3 text-right text-navy-900">{m.act.length}</td><td /><td className="px-3 text-right">{fmtNum(m.sum(m.act))}</td>
+              <td className="px-3 text-right text-emerald-700">{m.log.length} <span className="text-xs font-semibold text-slate-400">{pct(m.log.length, m.act.length)}%</span></td><td className="px-3 text-right text-amber-600">{m.direct.length} <span className="text-xs font-semibold text-slate-400">{pct(m.direct.length, m.act.length)}%</span></td><td /></tr>
+            {m.drop.length > 0 && <tr className="text-slate-400"><td className="px-4 pb-2 text-xs font-semibold">Dropped since (info only)</td><td className="px-3 text-right">{m.drop.filter(d => d.record_type === 'lead').length || '—'}</td><td className="px-3 text-right">{m.drop.filter(d => d.record_type !== 'lead').length || '—'}</td><td className="px-3 text-right"><N title="Dropped" rows={m.drop} cls="text-slate-500" /></td><td /><td /><td className="px-3 text-right">{m.drop.filter(d => m.src(d) === 'log').length || '—'}</td><td className="px-3 text-right">{m.drop.filter(d => m.src(d) === 'direct').length || '—'}</td><td /></tr>}
+          </tfoot>
+        </table>
+      </div>
 
-        <div className="card overflow-x-auto xl:col-span-3">
-          <div className="flex items-center justify-between px-4 pt-3">
-            <p className="text-sm font-extrabold text-navy-900">Inflow by {GROUPS.find(g => g[0] === group)[1].toLowerCase()}</p>
-            <div className="flex overflow-hidden rounded-lg border border-slate-300 text-xs font-semibold">
-              {GROUPS.map(([k, l]) => <button key={k} onClick={() => setGroup(k)} className={`px-2.5 py-1 ${group === k ? 'bg-navy-900 text-white' : 'bg-white text-slate-600'}`}>{l}</button>)}
-            </div>
+      <div className="card overflow-x-auto">
+        <div className="flex items-center justify-between px-4 pt-3">
+          <p className="text-sm font-extrabold text-navy-900">{mLabel}'s inflow by {GROUPS.find(g => g[0] === group)[1].toLowerCase()}</p>
+          <div className="flex overflow-hidden rounded-lg border border-slate-300 text-xs font-semibold">
+            {GROUPS.map(([k, l]) => <button key={k} onClick={() => setGroup(k)} className={`px-2.5 py-1 ${group === k ? 'bg-navy-900 text-white' : 'bg-white text-slate-600'}`}>{l}</button>)}
           </div>
-          <table className="mt-2 w-full text-sm">
-            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-              <tr><th className="px-4 py-2 text-left">{GROUPS.find(g => g[0] === group)[1]}</th><th className="px-2 text-right">Created</th><th className="px-2 text-right">L / D</th><th className="px-2 text-right text-emerald-700">Log</th><th className="px-2 text-right text-amber-600">Direct</th>
-                {BUCKETS.map(([k, l]) => <th key={k} className="px-2 text-right">{l}</th>)}<th className="px-2 text-right">Dropped</th><th className="px-4 text-right">Moved ahead</th></tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {m.breakdown.map(r => {
-                const p = pct(r.moved.length, r.all.length)
-                return (
-                  <tr key={r.key}>
-                    <td className="px-4 py-1.5 font-semibold text-slate-800">{r.key}{r.sub && <span className="ml-1.5 text-[11px] font-normal text-slate-400">{r.sub}</span>}</td>
-                    <td className="px-2 text-right font-extrabold"><N title={`${r.key} · created`} rows={r.act} cls="text-navy-900" q /></td>
-                    <td className="px-2 text-right text-xs"><span className="text-violet-700">{r.leads.length}</span> / <span className="text-sky-700">{r.deals.length}</span></td>
-                    <td className="px-2 text-right"><N title={`${r.key} · via Log visit`} rows={r.log} cls="text-emerald-700" /></td>
-                    <td className="px-2 text-right"><N title={`${r.key} · added directly`} rows={r.direct} cls="text-amber-600" /></td>
-                    {BUCKETS.map(([k, l]) => <td key={k} className="px-2 text-right"><N title={`${r.key} · ${l}`} rows={r.by[k]} /></td>)}
-                    <td className="px-2 text-right"><N title={`${r.key} · dropped`} rows={r.drop} cls="text-slate-400" /></td>
-                    <td className="px-4 text-right"><span className={`rounded px-1.5 py-0.5 text-xs font-bold ${p >= 50 ? 'bg-emerald-50 text-emerald-700' : p >= 25 ? 'bg-amber-50 text-amber-700' : 'bg-red-100 text-red-700'}`}>{r.moved.length} · {p}%</span></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
         </div>
+        <table className="mt-2 w-full whitespace-nowrap text-sm tabular-nums">
+          <thead className="text-[11px] uppercase tracking-wide text-slate-500">
+            <tr className="bg-slate-100/70 text-[10px]">
+              <th className="px-4 pt-1.5" /><th colSpan={4} className="border-l border-white px-3 pt-1.5 text-center">Created</th><th colSpan={3} className="border-l border-white px-3 pt-1.5 text-center">How it came in</th>
+              <th colSpan={BUCKETS.length + 1} className="border-l border-white px-3 pt-1.5 text-center">Where it stands today</th><th className="border-l border-white px-4 pt-1.5" />
+            </tr>
+            <tr className="bg-slate-50">
+              <th className="px-4 py-2 text-left">{GROUPS.find(g => g[0] === group)[1]}</th>
+              <th className="border-l border-slate-200 px-3 text-right">Total</th><th className="px-3 text-right text-violet-700">Leads</th><th className="px-3 text-right text-sky-700">Deals</th><th className="px-3 text-right">QIS</th>
+              <th className="border-l border-slate-200 px-3 text-right text-emerald-700">Log</th><th className="px-3 text-right text-amber-600">Direct</th><th className="px-3 text-right">% Log</th>
+              {BUCKETS.map(([k, l], i) => <th key={k} className={`px-3 text-right ${i === 0 ? 'border-l border-slate-200' : ''}`}>{SHORT[k] || l}</th>)}<th className="px-3 text-right text-slate-400">Dropped</th>
+              <th className="border-l border-slate-200 px-4 text-right">Moved ahead</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {m.breakdown.map(r => {
+              const p = pct(r.moved.length, r.all.length), pl = pct(r.log.length, r.act.length)
+              return (
+                <tr key={r.key} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-2 font-semibold text-slate-800">{r.key}{r.sub && <span className="ml-1.5 text-[11px] font-normal text-slate-400">{r.sub}</span>}</td>
+                  <td className="border-l border-slate-100 px-3 text-right font-extrabold"><N title={`${r.key} · created`} rows={r.act} cls="text-navy-900" /></td>
+                  <td className="px-3 text-right"><N title={`${r.key} · leads`} rows={r.leads} cls="text-violet-700" /></td>
+                  <td className="px-3 text-right"><N title={`${r.key} · deals`} rows={r.deals} cls="text-sky-700" /></td>
+                  <td className="px-3 text-right text-slate-500">{r.qis ? fmtNum(r.qis) : '—'}</td>
+                  <td className="border-l border-slate-100 px-3 text-right"><N title={`${r.key} · via Log visit`} rows={r.log} cls="text-emerald-700" /></td>
+                  <td className="px-3 text-right"><N title={`${r.key} · added directly`} rows={r.direct} cls="text-amber-600" /></td>
+                  <td className="px-3 text-right">{r.act.length ? <span className={`text-xs font-bold ${pl >= 50 ? 'text-emerald-700' : pl >= 25 ? 'text-amber-600' : 'text-red-600'}`}>{pl}%</span> : '—'}</td>
+                  {BUCKETS.map(([k, l], i) => <td key={k} className={`px-3 text-right ${i === 0 ? 'border-l border-slate-100' : ''}`}><N title={`${r.key} · ${l}`} rows={r.by[k]} /></td>)}
+                  <td className="px-3 text-right"><N title={`${r.key} · dropped`} rows={r.drop} cls="text-slate-400" /></td>
+                  <td className="border-l border-slate-100 px-4 text-right"><span className={`rounded px-1.5 py-0.5 text-xs font-bold ${p >= 50 ? 'bg-emerald-50 text-emerald-700' : p >= 25 ? 'bg-amber-50 text-amber-700' : 'bg-red-100 text-red-700'}`}>{r.moved.length} · {p}%</span></td>
+                </tr>
+              )
+            })}
+          </tbody>
+          <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+            <tr><td className="px-4 py-2">Total</td><td className="border-l border-slate-200 px-3 text-right">{m.act.length}</td><td className="px-3 text-right text-violet-700">{m.leads.length}</td><td className="px-3 text-right text-sky-700">{m.dls.length}</td><td className="px-3 text-right">{fmtNum(m.sum(m.act))}</td>
+              <td className="border-l border-slate-200 px-3 text-right text-emerald-700">{m.log.length}</td><td className="px-3 text-right text-amber-600">{m.direct.length}</td><td className="px-3 text-right text-xs">{pct(m.log.length, m.act.length)}%</td>
+              {BUCKETS.map(([k], i) => <td key={k} className={`px-3 text-right ${i === 0 ? 'border-l border-slate-200' : ''}`}>{m.breakdown.reduce((a, r) => a + r.by[k].length, 0) || '—'}</td>)}
+              <td className="px-3 text-right text-slate-400">{m.drop.length || '—'}</td>
+              <td className="border-l border-slate-200 px-4 text-right">{(() => { const mv = m.breakdown.reduce((a, r) => a + r.moved.length, 0); return `${mv} · ${pct(mv, m.month.length)}%` })()}</td></tr>
+          </tfoot>
+        </table>
       </div>
 
       {list && (
