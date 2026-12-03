@@ -4,6 +4,7 @@ import { REGIONS } from '../lib/config'
 import { addDays, fmtDay, fetchVisits } from '../lib/visits'
 import { haversine } from '../lib/geo'
 import { fmtNum } from '../lib/format'
+import LeadStatus from './LeadStatus'
 
 /** Working days = Mon–Fri between from and to (inclusive). */
 export const workingDays = (from, to) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) if (![0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay())) out.push(d); return out }
@@ -61,7 +62,7 @@ export default function TeamSummary({ label, from, to, visits, deals, team, peop
       return { skipped: skipped.length, reasons: Object.entries(reasons).map(([k, c]) => `${k}: ${c}`).join('\n'), name: n, region: regionOf[n] || '—', total: mine.length, leads: mine.filter(d => d.record_type === 'lead').length, dealsN: mine.filter(d => d.record_type !== 'lead').length, ok: ok.length, no: no.length, noQis: no.reduce((a, d) => a + qisOf(d), 0), noList: no }
     }).filter(r => r.total || r.skipped || people.length).sort((a, b) => b.no - a.no || b.total - a.total || a.name.localeCompare(b.name))
 
-    return { wd: wd.length, time, made }
+    return { wd: wd.length, time, made, names, regionOf }
   }, [from, to, visits, deals, team, people, history])
 
   const tTot = k => m.time.reduce((a, r) => a + (k in r.byType ? r.byType[k] : r[k]), 0)
@@ -149,6 +150,7 @@ export default function TeamSummary({ label, from, to, visits, deals, team, peop
               </ul>
             </div>
           )}
+          <LeadStatus visits={visits} deals={deals} names={m.names} regionOf={m.regionOf} colorOf={colorOf} />
         </>
       )}
       <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
