@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, LabelList, Legend } from 'recharts'
-import { Layers, CalendarPlus, CalendarDays, Zap, Activity, Boxes, Network } from 'lucide-react'
+import { Layers, CalendarPlus, CalendarDays, Zap, Activity, Boxes, Network, Download } from 'lucide-react'
+import { useAuth } from '../lib/auth'
+import { exportWorkbook, DEAL_COLUMNS } from '../lib/excel'
+import { errMsg } from '../lib/supabase'
 import { addedDay, useDeals, applyFilters, EMPTY_FILTERS, fetchNetworkPoints, inPipeline, exitOf, inPipeAt, dayBefore, workedIn, isTrackerSite, isBulkImport } from '../lib/deals'
 import { supabase, fetchAll } from '../lib/supabase'
 import { useConfig, stagesFor, REGIONS, leadLabel } from '../lib/config'
@@ -11,8 +14,8 @@ import FranchisePayments from '../components/FranchisePayments'
 import TargetTrend, { fyMonths } from '../components/TargetTrend'
 import FyPlan from '../components/FyPlan'
 import { PlanTable, TypeSplit, SITE_TYPE_CHIPS } from '../components/Forecast'
-import { Stat, StageBadge, PageLoader, Modal } from '../components/ui'
-import { fmtNum, daysLabel, daysInt, stageAgeTone, AGE_TONES, startOfWeek, startOfMonth, fmtDate, normaliseSiteType, tabPath } from '../lib/format'
+import { Stat, StageBadge, PageLoader, Modal, useToast } from '../components/ui'
+import { fmtNum, daysLabel, daysInt, stageAgeTone, AGE_TONES, startOfWeek, startOfMonth, fmtDate, normaliseSiteType, tabPath, INTENTS, SITE_FORMATS } from '../lib/format'
 import { energizationEvents } from '../lib/energized'
 
 export default function Dashboard() {
@@ -30,6 +33,9 @@ export default function Dashboard() {
   const [grain, setGrain] = useState('month') // energisation / HO trend: 'week' | 'month'
   const [showHo, setShowHo] = useState(false)
   const nav = useNavigate()
+  const { isAdmin } = useAuth()
+  const toast = useToast()
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => { fetchNetworkPoints().then(setNetwork).catch(() => {}) }, [])
 
@@ -335,6 +341,16 @@ export default function Dashboard() {
           <h1 className="text-xl font-extrabold text-navy-900">{(() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' })()}, Team Indofast Energy</h1>
           <p className="text-sm text-slate-500">Network expansion at a glance{filters.from || filters.to ? ' · date filter applies to deal creation date' : ''}</p>
         </div>
+        {isAdmin && (
+          <button className="btn-secondary" disabled={exporting} title="Download everything on this dashboard for the filters and period you've selected"
+            onClick={async () => {
+              setExporting(true)
+              try { await exportFiltered({ deals, m, filters, period, stages, cities }); toast('Excel downloaded for the selected filters') }
+              catch (e) { toast(errMsg(e), 'error') } finally { setExporting(false) }
+            }}>
+            <Download className="h-4 w-4" />{exporting ? 'Preparing…' : 'Download Excel (filtered)'}
+          </button>
+        )}
       </div>
       <DealFilters value={filters} onChange={setFilters} show={['region', 'city', 'owner', 'type', 'stage', 'siteType', 'format']} />
       <PeriodBar value={period} onChange={setPeriod} label={m.period.label} tillToday future />
@@ -628,3 +644,68 @@ function splitTypes(xs) {
   return Object.values(m).sort((a, b) => (order.indexOf(a[0]) + 1 || 9) - (order.indexOf(b[0]) + 1 || 9))
 }
 const typeChip = t => SITE_TYPE_CHIPS[t] || { short: t === 'Not set' ? '?' : String(t).slice(0, 4), cls: 'bg-slate-100 text-slate-600' }
+
+// ---------- Filtered Excel export ----------
+const flattenDeals = rows => rows.map(r => ({ ...r, ...(r.extra || {}), intent: INTENTS[r.extra?.intent]?.label ?? r.extra?.intent ?? null, site_format: SITE_FORMATS[r.extra?.site_format] ?? null }))
+const openOnly = rows => rows.filter(r => r.stage_category !== 'dropped') // dropped never counts in totals
+
+async function exportFiltered({ deals, m, filters, period, stages, cities }) {
+  const stageName = Object.fromEntries(stages.map(s => [String(s.id), s.name]))
+  const fmtMap = { open: 'Open sites', closed: 'Closed sites', none: 'Format not set' }
+  const list = xs => (xs?.length ? xs.join(', ') : 'All')
+  const filterRows = [
+    ['Period', m.period.label + (period.kind === 'custom' ? '' : ` (${m.period.from} to ${m.period.to})`)],
+    ['Regions', list(filters.region)],
+    ['Cities', list(filters.city)],
+    ['Owners', list(filters.owner)],
+    ['Leads / deals', filters.recordType === 'lead' ? 'Leads only' : filters.recordType === 'deal' ? 'Deals only' : 'Leads & deals'],
+    ['Stages', list((filters.stage || []).map(id => stageName[String(id)] || id))],
+    ['Site types', list(filters.siteType)],
+    ['Open / closed', fmtMap[filters.format] || 'Open & closed'],
+    ['Downloaded at', new Date().toLocaleString('en-IN')],
+  ].map(([k, v]) => ({ k, v }))
+
+  const hv = m.hv
+  const sumRows = []
+  const add = (metric, x, note = '') => sumRows.push({ metric, qis: x.qis, sites: x.sites, note })
+  if (period.kind === 'next') {
+    add('Expected handover', hv.hoNext, 'by Expected HO date')
+    add('Expected energisation', hv.enNext, 'by Expected energisation date')
+  } else {
+    add('Handed over', hv.handed, m.period.label)
+    if (hv.allPending) add('Pending handover', hv.pending, 'whole pipeline today')
+    else { add('Pending handover', hv.due, `Expected HO ${m.period.label}`); add('  of which Expected HO already passed', hv.slip, 'listed separately'); add('  Pending, no Expected HO date', hv.noDate) }
+    add('To energize this month', hv.enThisMonth, 'Expected energisation this month, not yet energised')
+    add('Energized', { qis: sumQ(hv.enPeriod), sites: hv.enPeriod.length }, m.period.label + ' · from the QIS tracker')
+  }
+  add('On hold', hv.hold)
+  sumRows.push({ metric: '', qis: '', sites: '', note: '' })
+  sumRows.push({ metric: 'Pending handover by stage', qis: '', sites: '', note: '' })
+  for (const s of hv.pendingByStage) add('  ' + s.name, s)
+  sumRows.push({ metric: '', qis: '', sites: '', note: '' })
+  sumRows.push({ metric: 'Weekly view', qis: '', sites: '', note: '' })
+  hv.weeks.forEach((w, i) => {
+    const en = hv.enWeeks[i], ad = hv.addWeeks[i]
+    sumRows.push({ metric: '  ' + w.label, qis: '', sites: '', note: `Pending HO ${w.qis} QIS/${w.sites} sites · handed over ${w.doneQis} QIS · to energise ${en?.qis ?? 0} QIS · energised ${en?.doneQis ?? 0} QIS · leads ${ad?.l.qis ?? 0} QIS/${ad?.l.sites ?? 0} · deals ${ad?.d.qis ?? 0} QIS/${ad?.d.sites ?? 0}` })
+  })
+
+  const cols = DEAL_COLUMNS
+  const sheet = (name, rows) => ({ name, rows: flattenDeals(rows), columns: cols })
+  const all = applyFilters(deals, filters).filter(r => !isTrackerSite(r))
+  const sheets = [
+    { name: 'Filters', rows: filterRows, columns: [['k', 'Filter'], ['v', 'Selected']] },
+    { name: 'Summary', rows: sumRows, columns: [['metric', 'Metric'], ['qis', 'QIS'], ['sites', 'Sites'], ['note', 'Note']] },
+    sheet('All filtered sites', all),
+  ]
+  if (period.kind === 'next') {
+    sheets.push(sheet('Expected handover', openOnly(hv.lists.hoNext)), sheet('Expected energisation', openOnly(hv.lists.enNext)))
+  } else {
+    sheets.push(sheet('Handed over', openOnly(hv.lists.handed)))
+    if (hv.allPending) sheets.push(sheet('Pending handover', openOnly(hv.lists.pending)))
+    else sheets.push(sheet('Pending handover', openOnly(hv.lists.due)), sheet('Expected HO passed', openOnly(hv.lists.slip)), sheet('Pending - no HO date', openOnly(hv.lists.noDate)))
+    sheets.push(sheet('To energize this month', openOnly(hv.lists.enThisMonth)))
+    sheets.push({ name: 'Energized', rows: hv.enPeriod.map(x => ({ ...x, date: x.date || '' })), columns: [['name', 'Site'], ['city', 'City'], ['siteType', 'Site type'], ['qis', 'QIS'], ['date', 'Energized on'], ['source', 'Source']] })
+  }
+  const tag = [filters.city?.length === 1 ? filters.city[0] : '', filters.siteType?.length === 1 ? filters.siteType[0] : ''].filter(Boolean).join('-')
+  await exportWorkbook(sheets, `sitekhojo-dashboard-${tag ? tag + '-' : ''}${isoDay(new Date())}`)
+}
