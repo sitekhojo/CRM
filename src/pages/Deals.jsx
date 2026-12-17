@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useCallback } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Table2, Columns3, Download, Upload, Rows3, Plus, Handshake, ArrowUpDown } from 'lucide-react'
 import { useDeals, applyFilters, EMPTY_FILTERS, isHandedOver } from '../lib/deals'
@@ -8,7 +8,7 @@ import DealFilters from '../components/DealFilters'
 import { SingleSelect } from '../components/MultiSelect'
 import MonthPicker from '../components/MonthPicker'
 import { useSessionState } from '../lib/session'
-import { StageBadge, PageLoader, Empty, Pill } from '../components/ui'
+import { StageBadge, PageLoader, Empty, Pill, useToast } from '../components/ui'
 import { fmtNum, fmtDate, fmtINR, daysInt, stageAgeTone, AGE_TONES, POWER_FEASIBILITY, RECORD_TYPES, INTENTS, SITE_FORMATS, tabLabel } from '../lib/format'
 import { exportRows, DEAL_COLUMNS } from '../lib/excel'
 import BulkAddModal from '../components/BulkAddModal'
@@ -20,9 +20,22 @@ import IntentCell from '../components/IntentCell'
 import EditCell from '../components/EditCell'
 import { ZONES } from '../lib/zones'
 import { useTargets, matchSite, PRIORITIES, monthLabel } from '../lib/acquisition'
+import { CHECKS, CHECK_TYPES, CHECK_COLUMNS, checkState, checkValues, fetchChecks, inCheckState } from '../lib/checks'
+import { CheckCell, CheckSummary, CheckTick, confirmUndo } from '../components/SiteChecks'
+import { errMsg } from '../lib/supabase'
 import { useColumns, ColumnPicker, useHScroll, ScrollButtons, EdgeArrows } from '../components/TableTools'
 
 const late = d => !!d && d < new Date().toISOString().slice(0, 10)
+
+/** Franchise and Private have their own column choice. The first time, it starts from the choice already saved plus the new check columns. */
+const CHECK_COLS_KEY = 'dealsColumns_checks_v1'
+function seedCheckColumns() {
+  try {
+    if (localStorage.getItem(CHECK_COLS_KEY)) return
+    const old = JSON.parse(localStorage.getItem('dealsColumns_v4') || 'null')
+    if (Array.isArray(old)) localStorage.setItem(CHECK_COLS_KEY, JSON.stringify([...old, ...CHECKS.map(c => c.key)]))
+  } catch { /* ignore */ }
+}
 
 /** Filters are remembered per tab; a list opened from a link keeps its own copy, so the tab's own filters stay as they were. */
 export default function Deals(props) {
@@ -48,6 +61,14 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
   const nav = useNavigate()
   const { targets } = useTargets()
   const stop = e => e.stopPropagation()
+  const toast = useToast()
+  const hasChecks = CHECK_TYPES.includes(fixedSiteType)
+  const [checks, setChecks] = useState(null)
+  const [checksError, setChecksError] = useState(null)
+  const [checkFilter, setCheckFilter] = useSessionState(memory + ':check', '')
+  const [tick, setTick] = useState(null)
+  const loadChecks = useCallback(() => { if (hasChecks) fetchChecks().then(c => { setChecks(c); setChecksError(null) }).catch(setChecksError) }, [hasChecks])
+  useEffect(() => { loadChecks() }, [loadChecks])
   const COLS = [
     { key: 'id', label: 'ID', sort: 'site_code', td: 'font-mono text-xs text-slate-500', cell: d => d.site_code, locked: true },
     { key: 'type', label: 'Lead / Deal', sort: 'record_type', click: true, cell: d => <TypeCell deal={d} onChanged={reload} /> },
@@ -71,16 +92,19 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
     { key: 'remarks', label: 'Remarks', hidden: true, td: 'max-w-[240px]', cell: d => <div className="truncate text-xs text-slate-600" title={d.remarks || ''}>{d.remarks || '—'}</div> },
     { key: 'comments', label: 'Comments', sort: 'comment_count', hidden: true, cell: d => d.comment_count || '—' },
     { key: 'created', label: 'Created', sort: 'created_at', td: 'whitespace-nowrap text-slate-500', cell: d => fmtDate(d.created_at) },
+    ...(hasChecks ? CHECKS.map(c => ({ key: c.key, label: c.label, sort: `${c.key}_days`, click: true, cell: d => (checks ? <CheckCell deal={d} check={c} onTick={setTick} onUndo={isAdmin ? (x, k) => confirmUndo(x, k, toast, loadChecks) : null} /> : <span className="text-xs text-slate-400">{checksError ? "Couldn't load" : '…'}</span>) })) : []),
     { key: 'updated', label: 'Last updated', sort: 'updated_at', hidden: true, td: 'whitespace-nowrap text-slate-500', cell: d => fmtDate(d.updated_at) },
   ]
-  const cols = useColumns('dealsColumns_v4', COLS)
+  if (hasChecks) seedCheckColumns()
+  const cols = useColumns(hasChecks ? CHECK_COLS_KEY : 'dealsColumns_v4', COLS)
   const hs = useHScroll()
 
   useEffect(() => { try { localStorage.setItem('dealsView', view) } catch { /* ignore */ } }, [view])
 
-  const rows = useMemo(() => {
+  const allRows = useMemo(() => {
     if (!deals) return []
     const r = applyFilters(deals, filters, user?.id).map(d => { const t = matchSite(d, targets); return { ...d, qis: d.extra?.qis_count ?? null, ho_sort: d.extra?.ho_date ?? null, intent_sort: { hot: 1, warm: 2, cold: 3 }[d.extra?.intent] ?? null, en_sort: d.extra?.energized_on ?? null, exp_ho: d.extra?.expected_ho ?? null, exp_en: d.extra?.expected_en ?? null, target: t, target_priority: t?.priority || null, target_name: t?.name || null, target_month_label: t ? monthLabel(t.target_month) : null } })
+      .map(d => { if (!hasChecks) return d; const c = Object.fromEntries(CHECKS.map(({ key }) => [key, checkState(checks?.[d.id]?.[key])])); return { ...d, checks: c, ...Object.fromEntries(CHECKS.map(({ key }) => [`${key}_days`, c[key].days])) } })
     const { key, dir } = sort
     return [...r].sort((a, b) => {
       const x = a[key], y = b[key]
@@ -89,9 +113,16 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
       if (y === null || y === undefined) return -1
       return (x > y ? 1 : -1) * (dir === 'asc' ? 1 : -1)
     })
-  }, [deals, filters, sort, user, targets])
+  }, [deals, filters, sort, user, targets, hasChecks, checks])
+  const rows = useMemo(() => {
+    if (!hasChecks || !checks || !checkFilter) return allRows
+    const [key, state] = checkFilter.split(':')
+    return allRows.filter(d => inCheckState(d, key, state))
+  }, [allRows, hasChecks, checks, checkFilter])
 
   if (loading) return <PageLoader />
+
+  const exportColumns = hasChecks ? [...DEAL_COLUMNS, ...CHECK_COLUMNS] : DEAL_COLUMNS
 
   const SortTh = ({ k, children, className = '' }) => (
     <th className={`th cursor-pointer select-none hover:text-slate-800 ${className}`} onClick={() => setSort(s => ({ key: k, dir: s.key === k && s.dir === 'desc' ? 'asc' : 'desc' }))}>
@@ -113,8 +144,8 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
           ))}
         </div>
         <div className="flex gap-2">
-          {isAdmin && <button className="btn-secondary" onClick={() => exportRows(flatten(rows), DEAL_COLUMNS, `sitekhojo-deals-${new Date().toISOString().slice(0, 10)}`)}><Download className="h-4 w-4" />Excel</button>}
-          {isAdmin && <button className="btn-secondary" onClick={() => exportRows(flatten(rows), DEAL_COLUMNS, `sitekhojo-deals-${new Date().toISOString().slice(0, 10)}`, 'csv')}>CSV</button>}
+          {isAdmin && <button className="btn-secondary" disabled={hasChecks && !checks} onClick={() => exportRows(flatten(rows), exportColumns, `sitekhojo-deals-${new Date().toISOString().slice(0, 10)}`)}><Download className="h-4 w-4" />Excel</button>}
+          {isAdmin && <button className="btn-secondary" disabled={hasChecks && !checks} onClick={() => exportRows(flatten(rows), exportColumns, `sitekhojo-deals-${new Date().toISOString().slice(0, 10)}`, 'csv')}>CSV</button>}
           <button className="btn-secondary" onClick={() => setImportOpen(true)}><Rows3 className="h-4 w-4" />Bulk add</button>
           {fixedSiteType && <Link className="btn-primary" to={`/app/deals/new?type=lead&site=${fixedSiteType}`}><Plus className="h-4 w-4" />Add {fixedSiteType === 'SPP' ? 'SPP' : fixedSiteType.toLowerCase()} site</Link>}
         </div>
@@ -153,6 +184,9 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
           )}
         </div>
       </div>
+
+      {hasChecks && checks && <CheckSummary rows={allRows} value={checkFilter} onChange={setCheckFilter} />}
+      {checksError && <div className="mb-3 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Couldn't load EB, tech and document ticks: {errMsg(checksError)}<button className="ml-auto font-semibold underline" onClick={loadChecks}>Try again</button></div>}
 
       {deals.length === 0 ? (
         <div className="card"><Empty icon={Handshake} title="No leads or deals yet">
@@ -193,12 +227,13 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
       ) : (
         <Board rows={rows} stages={stagesFor(stages, filters.siteType)} />
       )}
+      {tick && <CheckTick tick={tick} onClose={() => setTick(null)} onDone={loadChecks} />}
       <BulkAddModal open={importOpen} onClose={() => setImportOpen(false)} onDone={reload} type={fixedType === 'deal' ? 'deal' : fixedSiteType || fixedType === 'lead' ? 'lead' : 'deal'} siteType={fixedSiteType || ''} deals={deals} />
     </div>
   )
 }
 
-const flatten = rows => rows.map(r => ({ ...r, ...(r.extra || {}), intent: INTENTS[r.extra?.intent]?.label ?? r.extra?.intent ?? null, site_format: SITE_FORMATS[r.extra?.site_format] ?? null }))
+const flatten = rows => rows.map(r => ({ ...r, ...(r.extra || {}), ...checkValues(r), intent: INTENTS[r.extra?.intent]?.label ?? r.extra?.intent ?? null, site_format: SITE_FORMATS[r.extra?.site_format] ?? null }))
 
 function Board({ rows, stages }) {
   return (
