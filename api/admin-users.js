@@ -26,7 +26,7 @@ export default async function handler(req, res) {
       case 'create': {
         const email = String(body.email || '').trim().toLowerCase()
         const password = String(body.password || '')
-        const role = body.role === 'admin' ? 'admin' : 'team'
+        const role = ['admin', 'deployment'].includes(body.role) ? body.role : 'team'
         if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Valid email required' })
         if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' })
         const { data, error } = await admin.auth.admin.createUser({

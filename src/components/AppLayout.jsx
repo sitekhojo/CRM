@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate, Link } from 'react-router-dom'
-import { LayoutDashboard, Handshake, Target, Crosshair, Map as MapIcon, Radar, Users, Settings, Plus, Presentation, Store, Building2, LogOut, Menu, X, Search, KeyRound, MapPinPlus, Download } from 'lucide-react'
+import { LayoutDashboard, Handshake, Target, Crosshair, HardHat, Users, Settings, Plus, Store, Building2, LogOut, Menu, X, Search, KeyRound, MapPinPlus, Download } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { logOpen } from '../lib/logins'
 import { runFullBackup, fetchLastBackup, daysSince, BACKUP_DUE_DAYS } from '../lib/backup'
@@ -9,14 +9,12 @@ import { Modal, Field, useToast } from './ui'
 
 const NAV = [
   { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/app/ceo', label: 'CEO View', icon: Presentation },
   { to: '/app/franchise', label: 'Franchise', icon: Store },
   { to: '/app/private', label: 'Private', icon: Building2 },
   { to: '/app/spp', label: 'Strategic Partnerships', icon: Handshake },
   { to: '/app/acquisition', label: 'Acquisition Desk', icon: Crosshair },
+  { to: '/app/deployment', label: 'Deployment', icon: HardHat, deployment: true },
   { to: '/app/visit', label: 'Log visit', icon: MapPinPlus },
-  { to: '/app/map', label: 'Map', icon: MapIcon },
-  { to: '/app/planning', label: 'Network Planning', icon: Radar },
 ]
 const ADMIN_NAV = [
   { to: '/app/admin/users', label: 'Users', icon: Users },
@@ -33,7 +31,7 @@ export function Logo({ light = false }) {
 }
 
 export default function AppLayout() {
-  const { profile, isAdmin, signOut, recovery, clearRecovery } = useAuth()
+  const { profile, isAdmin, isDeployment, signOut, recovery, clearRecovery } = useAuth()
   const [open, setOpen] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -51,7 +49,7 @@ export default function AppLayout() {
     <div className="flex h-full flex-col bg-navy-900 px-3 py-4">
       <Link to="/app" className="mb-6 px-2"><Logo light /></Link>
       <nav className="flex flex-1 flex-col gap-1">
-        {NAV.filter(n => !n.admin || isAdmin).map(link)}
+        {NAV.filter(n => !isDeployment || n.deployment).map(link)}
         {isAdmin && <>
           <p className="mb-1 mt-5 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">Admin</p>
           {ADMIN_NAV.map(link)}
@@ -85,15 +83,17 @@ export default function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-[500] flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3 sm:px-5">
           <button className="btn-ghost p-1.5 lg:hidden" onClick={() => setOpen(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
-          <form className="relative max-w-md flex-1" onSubmit={e => { e.preventDefault(); nav(`/app/all?q=${encodeURIComponent(q)}`) }}>
+          {isDeployment ? <span className="font-bold text-navy-900">Deployment</span> : <form className="relative max-w-md flex-1" onSubmit={e => { e.preventDefault(); nav(`/app/all?q=${encodeURIComponent(q)}`) }}>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input className="input bg-slate-50 pl-9" placeholder="Search deals, landlords, pincodes…" value={q} onChange={e => setQ(e.target.value)} />
-          </form>
+          </form>}
           <div className="flex-1" />
           {isAdmin && <BackupButton />}
+          {!isDeployment && <>
           <Link to="/app/visit" className="btn-secondary" title="Log a field visit"><MapPinPlus className="h-4 w-4" /><span className="hidden sm:inline">Log visit</span></Link>
           <Link to="/app/deals/new?type=lead" className="btn-secondary"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Create lead</span><span className="sm:hidden">Lead</span></Link>
           <Link to="/app/deals/new" className="btn-primary"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Create deal</span><span className="sm:hidden">Deal</span></Link>
+          </>}
         </header>
         <UpdateBanner />
         <main className="min-h-0 flex-1 overflow-auto">

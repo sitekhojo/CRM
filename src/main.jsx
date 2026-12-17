@@ -12,7 +12,7 @@ import Login from './pages/Login'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Deals = lazy(() => import('./pages/Deals'))
-const CeoView = lazy(() => import('./pages/CeoView'))
+const Deployment = lazy(() => import('./pages/Deployment'))
 const Acquisition = lazy(() => import('./pages/Acquisition'))
 const DealNew = lazy(() => import('./pages/DealNew'))
 const DealDetail = lazy(() => import('./pages/DealDetail'))
@@ -23,11 +23,12 @@ const Settings = lazy(() => import('./pages/Settings'))
 const LogVisit = lazy(() => import('./pages/LogVisit'))
 
 function RequireAuth({ children, admin }) {
-  const { session, profile, loading, isAdmin } = useAuth()
+  const { session, profile, loading, isAdmin, isDeployment } = useAuth()
   const loc = useLocation()
   if (session === undefined || loading) return <div className="flex h-full items-center justify-center"><PageLoader /></div>
   if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (profile && !profile.is_active) return <Inactive />
+  if (isDeployment && loc.pathname !== '/app/deployment') return <Navigate to="/app/deployment" replace /> // the deployment login has this page only
   if (admin && !isAdmin) return <Navigate to="/app/deals" replace />
   return children
 }
@@ -44,7 +45,6 @@ function Inactive() {
 }
 
 function AppHome() {
-  const { isAdmin } = useAuth()
   return <Navigate to="/app/dashboard" replace />
 }
 
@@ -72,7 +72,8 @@ function App() {
               <Route path="franchise" element={<Lazy><Deals key="Franchise" fixedSiteType="Franchise" /></Lazy>} />
               <Route path="private" element={<Lazy><Deals key="Private" fixedSiteType="Private" /></Lazy>} />
               <Route path="spp" element={<Lazy><Deals key="SPP" fixedSiteType="SPP" /></Lazy>} />
-              <Route path="ceo" element={<Lazy><CeoView /></Lazy>} />
+              <Route path="ceo" element={<Navigate to="/app/dashboard" replace />} />
+              <Route path="deployment" element={<Lazy><Deployment /></Lazy>} />
               <Route path="leads" element={<Lazy><Deals key="lead" fixedType="lead" /></Lazy>} />
               <Route path="deals" element={<Lazy><Deals key="deal" fixedType="deal" /></Lazy>} />
               <Route path="all" element={<Lazy><Deals key="all" /></Lazy>} />

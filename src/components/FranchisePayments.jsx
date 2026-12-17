@@ -7,6 +7,8 @@ import { useAuth } from '../lib/auth'
 import { useConfig } from '../lib/config'
 import { haversine, hasLoc } from '../lib/geo'
 import { fmtINR, fmtNum, fmtDate } from '../lib/format'
+import { useSessionState } from '../lib/session'
+import { monthsLabel, thisMonth } from '../lib/months'
 import { exportWorkbook } from '../lib/excel'
 import { Modal, PageLoader, useToast, Field } from './ui'
 import EditCell from './EditCell'
@@ -25,18 +27,19 @@ const short = n => { const v = Number(n) || 0; return v >= 1e7 ? `₹${(v / 1e7)
  * Franchise payments: every Franchise site with QIS energized this FY (from the QIS tracker),
  * proposed amount (admin-entered) vs received (sum of logged payments).
  */
-export default function FranchisePayments({ filters: extFilters, compact = false }) {
+export default function FranchisePayments({ filters: extFilters, months, compact = false }) {
   const { deals, loading, reload } = useDeals()
   const { isAdmin, profile } = useAuth()
   const canPay = !!profile?.is_active
   const { cities = [], users = [] } = useConfig()
   const [network, setNetwork] = useState(null)
   const [payments, setPayments] = useState(null)
-  const [ownFilters, setOwnFilters] = useState(EMPTY_FILTERS)
-  const [status, setStatus] = useState('')
-  const [stageSel, setStageSel] = useState('')
-  const [q, setQ] = useState('')
+  const [ownFilters, setOwnFilters] = useSessionState('payments:filters', EMPTY_FILTERS)
+  const [status, setStatus] = useSessionState('payments:status', '')
+  const [stageSel, setStageSel] = useSessionState('payments:stage', '')
+  const [q, setQ] = useSessionState('payments:q', '')
   const [open, setOpen] = useState(null) // row for the payments modal
+  const [list, setList] = useState(null) // { title, keys } behind a summary number
   const filters = extFilters || ownFilters
 
   const loadPayments = useCallback(() => fetchAll(() => supabase.from('site_payments').select('*').order('paid_on')).then(setPayments).catch(() => setPayments([])), [])
@@ -89,16 +92,16 @@ export default function FranchisePayments({ filters: extFilters, compact = false
     const tot = ys => { const xs = ys.filter(r => r.deal?.stage_category !== 'dropped'); return ({ proposed: xs.reduce((a, r) => a + r.proposed, 0), received: xs.reduce((a, r) => a + r.received, 0), qis: xs.reduce((a, r) => a + r.qis, 0), sites: xs.length,
       comp: Object.fromEntries(COMPONENTS.map(([k]) => [k, { proposed: xs.reduce((a, r) => a + r.comp[k].proposed, 0), received: xs.reduce((a, r) => a + r.comp[k].received, 0) }])) }) }
     const all = tot(applyFiltersRows(rows, filters))
-    const thisMonth = new Date().toISOString().slice(0, 7)
-    const collectedMonth = applyFiltersRows(rows, filters).filter(r => r.deal?.stage_category !== 'dropped').flatMap(r => r.pays).filter(p => p.paid_on && String(p.paid_on).slice(0, 7) === thisMonth).reduce((a, p) => a + Number(p.amount), 0)
-    const counts = Object.fromEntries(['paid', 'partial', 'none', 'noproposal'].map(k => [k, applyFiltersRows(rows, filters).filter(r => r.status === k).length]))
+    const inMonths = months?.length ? months : [thisMonth()]
+    const kept = applyFiltersRows(rows, filters).filter(r => r.deal?.stage_category !== 'dropped') // dropped never counts
+    const paidIn = r => r.pays.filter(p => p.paid_on && inMonths.includes(String(p.paid_on).slice(0, 7))).reduce((a, p) => a + Number(p.amount), 0)
+    const counts = Object.fromEntries(['paid', 'partial', 'none', 'noproposal'].map(k => [k, kept.filter(r => r.status === k).length]))
     const stageCounts = {}
-    for (const r of applyFiltersRows(rows, filters)) stageCounts[r.stage] = (stageCounts[r.stage] || 0) + 1
-    return { stageCounts, rows: scoped.sort((a, b) => b.outstanding - a.outstanding || b.qis - a.qis), all, counts, collectedMonth, tot }
-  }, [deals, network, payments, filters, status, stageSel, cities, q])
+    for (const r of kept) stageCounts[r.stage] = (stageCounts[r.stage] || 0) + 1
+    return { stageCounts, rows: scoped.sort((a, b) => b.outstanding - a.outstanding || b.qis - a.qis), all, counts, kept, paidIn, inMonths, tot }
+  }, [deals, network, payments, filters, status, stageSel, cities, q, months])
 
   if (loading || !m) return <PageLoader />
-  const pct = m.all.proposed ? Math.round((100 * m.all.received) / m.all.proposed) : 0
   const refresh = () => { reload(); loadPayments() }
   const userName = id => users.find(u => u.id === id)?.full_name || ''
   const payLine = p => [p.paid_on ? fmtDate(p.paid_on) : 'Before CRM', compLabel(p.component), fmtINR(p.amount), p.mode, p.reference].filter(Boolean).join(' · ')
@@ -119,36 +122,18 @@ export default function FranchisePayments({ filters: extFilters, compact = false
   return (
     <div className="space-y-3">
       {!extFilters && <DealFilters value={ownFilters} onChange={setOwnFilters} show={['region', 'city', 'owner']} />}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {[['Proposed', short(m.all.proposed), `${m.all.sites} franchise sites · ${fmtNum(m.all.qis)} QIS`, 'text-slate-900'],
-          ['Received', short(m.all.received), `${pct}% collected`, 'text-emerald-600'],
-          ['Outstanding', short(Math.max(0, m.all.proposed - m.all.received)), `${m.counts.partial} part paid · ${m.counts.none} nothing yet`, 'text-red-600'],
-          ['Collected this month', short(m.collectedMonth), new Date().toLocaleDateString('en-IN', { month: 'long' }), 'text-sky-600'],
-          ['Proposal missing', String(m.counts.noproposal), 'sites with no proposed amount', 'text-amber-600']].map(([l, v, sub, cls]) => (
-          <div key={l} className="card p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{l}</p><p className={`mt-1 text-2xl font-extrabold ${cls}`}>{v}</p><p className="text-xs text-slate-500">{sub}</p></div>
-        ))}
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-2 bg-emerald-500" style={{ width: `${Math.min(100, pct)}%` }} /></div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {COMPONENTS.map(([k, l, full]) => { const c = m.all.comp[k]; const q = c.proposed ? Math.round((100 * c.received) / c.proposed) : 0; return (
-          <div key={k} className="card flex items-center gap-3 p-3">
-            <span className="rounded bg-navy-900 px-1.5 py-0.5 text-xs font-bold text-white">{l}</span>
-            <div className="min-w-0 flex-1"><p className="text-xs text-slate-500">{full}</p>
-              <p className="text-sm"><b className="text-emerald-700">{short(c.received)}</b> <span className="text-slate-400">of</span> <b>{short(c.proposed)}</b> <span className="text-xs text-red-600">· {short(Math.max(0, c.proposed - c.received))} due</span></p>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-1.5 ${q >= 100 ? 'bg-emerald-500' : q >= 50 ? 'bg-amber-400' : 'bg-red-500'}`} style={{ width: `${Math.min(100, q)}%` }} /></div></div>
-            <span className="text-sm font-bold">{q}%</span>
-          </div>) })}
-      </div>
-
+      <PaymentSummary m={m} onOpen={(title, rows) => setList({ title, keys: new Set(rows.map(r => r.key)) })} />
+      <PaymentList list={list} rows={m.kept} onClose={() => setList(null)} onPay={r => { setList(null); setOpen(r) }} canPay={canPay} />
+      {!compact && <>
       <div className="flex flex-wrap items-center gap-2">
         <input className="input w-full sm:w-64" placeholder="Search site, SK code, city, owner" value={q} onChange={e => setQ(e.target.value)} />
         <SingleSelect value={status} onChange={setStatus} options={[{ value: '', label: 'All payment statuses' }, { value: 'paid', label: `Fully paid (${m.counts.paid})` }, { value: 'partial', label: `Part paid (${m.counts.partial})` }, { value: 'none', label: `Nothing received (${m.counts.none})` }, { value: 'noproposal', label: `No proposed amount (${m.counts.noproposal})` }]} />
         <SingleSelect value={stageSel} onChange={setStageSel} options={[{ value: '', label: 'All stages' }, ...Object.entries(m.stageCounts).sort((a, b) => b[1] - a[1]).map(([k, c]) => ({ value: k, label: `${k} (${c})` }))]} />
-        <span className="text-sm text-slate-500">Franchise sites energized in {fyLabel()} (QIS tracker) plus every open franchise deal, and any franchise site with a proposal or payment{canPay ? ' · click a proposed amount to edit, “+ Payment” to log money received' : ''}</span>
+        <span className="text-sm text-slate-500">Franchise sites energized in {fyLabel()} (QIS tracker) and all open franchise deals</span>
         {canPay && <button className="btn-secondary ml-auto" onClick={exportX}><Download className="h-4 w-4" />Excel</button>}
       </div>
 
-      <div className={`card overflow-auto ${compact ? 'max-h-[520px]' : ''}`}>
+      <div className="card overflow-auto">
         <table className="min-w-full text-sm">
           <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr><th className="px-3 py-2">Site</th><th className="px-2 py-2">City</th><th className="px-2 py-2">Stage</th><th className="px-2 py-2">Owner</th><th className="px-2 py-2 text-right" title={`Energized in ${fyLabel()} (QIS tracker); for other stages, the deal's QIS`}>QIS</th><th className="px-2 py-2">Energized</th>
@@ -186,8 +171,78 @@ export default function FranchisePayments({ filters: extFilters, compact = false
             <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold"><tr><td className="px-3 py-2">Total · {t.n} sites{t.d > 0 && <span className="ml-1 font-normal text-slate-400">(excl. {t.d} dropped)</span>}</td><td /><td /><td /><td className="px-2 py-2 text-right">{t.q}</td><td />{COMPONENTS.map(([k]) => { const c = m.tot(m.rows).comp[k]; return <td key={k} className="whitespace-nowrap px-2 py-2 text-right text-xs"><span className="text-emerald-700">{short(c.received)}</span><div className="font-normal text-slate-500">of {short(c.proposed)}</div></td> })}<td className="px-2 py-2 text-right">{fmtINR(t.p)}</td><td className="px-2 py-2 text-right text-emerald-700">{fmtINR(t.r)}</td><td className="px-2 py-2 text-right text-red-600">{fmtINR(Math.max(0, t.p - t.r))}</td><td className="px-2 py-2 text-xs">{t.p ? Math.round((100 * t.r) / t.p) : 0}%</td><td /></tr></tfoot>) })()}
         </table>
       </div>
+      </>}
       <PaymentsModal row={open} onClose={() => setOpen(null)} onChanged={refresh} isAdmin={isAdmin} canPay={canPay} />
     </div>
+  )
+}
+
+const STATUS_COLS = [['paid', 'Fully paid', 'text-emerald-700'], ['partial', 'Part paid', 'text-amber-700'], ['none', 'Nothing yet', 'text-red-600']]
+const compStatus = c => (!c.proposed ? 'noproposal' : c.received >= c.proposed ? 'paid' : c.received > 0 ? 'partial' : 'none')
+
+/** Big numbers, then FF / SD / IC and city tables. Every number opens its sites. */
+function PaymentSummary({ m, onOpen }) {
+  const [cityOpen, setCityOpen] = useSessionState('payments:cities', false)
+  const { kept, all, inMonths } = m
+  const due = c => Math.max(0, c.proposed - c.received)
+  const pc = c => (c.proposed ? `${Math.round((100 * c.received) / c.proposed)}%` : '·')
+  const Go = ({ rows, title, children, className = '' }) => (rows.length ? <button type="button" title="Click to see the sites" onClick={() => onOpen(title, rows)} className={`tabular-nums decoration-dotted underline-offset-4 hover:underline ${className}`}>{children}</button> : <span className="text-slate-300">·</span>)
+  const th = 'whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold text-slate-600', td = 'whitespace-nowrap px-3 py-1.5 text-right'
+  const money = (c, rows, at, who) => <>
+    <td className={td}><Go rows={rows.filter(r => at(r).proposed)} title={`Proposed · ${who}`} className="font-semibold">{short(c.proposed)}</Go></td>
+    <td className={td}><Go rows={rows.filter(r => at(r).received)} title={`Received · ${who}`} className="font-semibold text-emerald-700">{short(c.received)}</Go></td>
+    <td className={td}><Go rows={rows.filter(r => due(at(r)))} title={`Outstanding · ${who}`} className="font-semibold text-red-600">{short(due(c))}</Go></td>
+    <td className={`${td} text-slate-600`}>{pc(c)}</td>
+  </>
+  const paidNow = kept.filter(r => m.paidIn(r))
+  const tiles = [
+    ['Proposed', short(all.proposed), kept.filter(r => r.proposed), 'text-navy-900', `${all.sites} sites`],
+    ['Received', short(all.received), kept.filter(r => r.received), 'text-emerald-700', pc(all)],
+    ['Outstanding', short(due(all)), kept.filter(r => r.outstanding), 'text-red-600', null],
+    [`Collected · ${monthsLabel(inMonths)}`, short(paidNow.reduce((a, r) => a + m.paidIn(r), 0)), paidNow, 'text-sky-700', null],
+    ['No proposed amount', String(m.counts.noproposal), kept.filter(r => r.status === 'noproposal'), 'text-amber-700', 'sites'],
+  ]
+  const cities = [...new Set(kept.map(r => r.city))].map(c => { const rows = kept.filter(r => r.city === c); return { c, rows, t: m.tot(rows) } }).sort((a, b) => due(b.t) - due(a.t) || b.t.proposed - a.t.proposed)
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        {tiles.map(([l, v, rows, cls, sub]) => <div key={l} className="rounded-lg bg-slate-50 px-3 py-2.5"><p className="text-xs font-semibold text-slate-500">{l}</p><p className={`text-2xl font-extrabold ${cls}`}>{rows.length ? <Go rows={rows} title={l}>{v}</Go> : v}</p>{sub && <p className="text-xs text-slate-500">{sub}</p>}</div>)}
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table className="min-w-full text-sm">
+          <thead><tr className="border-b border-slate-200"><th className={`${th} !text-left`}>Payment</th><th className={th}>Proposed</th><th className={th}>Received</th><th className={th}>Outstanding</th><th className={th}>%</th>{STATUS_COLS.map(([k, l]) => <th key={k} className={th}>{l}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {COMPONENTS.map(([k, , full]) => <tr key={k}><td className="px-3 py-1.5 font-semibold text-slate-800">{full}</td>{money(all.comp[k], kept, r => r.comp[k], full)}
+              {STATUS_COLS.map(([st, l, cls]) => { const rows = kept.filter(r => compStatus(r.comp[k]) === st); return <td key={st} className={td}><Go rows={rows} title={`${full} · ${l.toLowerCase()}`} className={cls}>{rows.length}</Go></td> })}</tr>)}
+          </tbody>
+          <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-2">Total</td>{money(all, kept, r => r, 'all payments')}{STATUS_COLS.map(([st, l, cls]) => { const rows = kept.filter(r => r.status === st); return <td key={st} className={td}><Go rows={rows} title={`All payments · ${l.toLowerCase()}`} className={cls}>{rows.length}</Go></td> })}</tr></tfoot>
+        </table>
+      </div>
+      <button type="button" aria-expanded={cityOpen} onClick={() => setCityOpen(x => !x)} className="text-xs font-semibold text-slate-600 hover:text-slate-900">{cityOpen ? '− Hide cities' : '+ By city'}</button>
+      {cityOpen && (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white"><table className="min-w-full text-sm">
+          <thead><tr className="border-b border-slate-200"><th className={`${th} !text-left`}>City</th><th className={th}>Proposed</th><th className={th}>Received</th><th className={th}>Outstanding</th><th className={th}>%</th><th className={th}>Sites</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">{cities.map(x => <tr key={x.c}><td className="px-3 py-1.5 font-semibold text-slate-800">{x.c}</td>{money(x.t, x.rows, r => r, x.c)}<td className={td}><Go rows={x.rows} title={`Franchise sites · ${x.c}`}>{x.rows.length}</Go></td></tr>)}</tbody>
+        </table></div>
+      )}
+    </>
+  )
+}
+
+function PaymentList({ list, rows: all, onClose, onPay, canPay }) {
+  if (!list) return null
+  const rows = all.filter(r => list.keys.has(r.key))
+  return (
+    <Modal open onClose={onClose} wide="xl" title={`${list.title} · ${rows.length} sites`} footer={<button className="btn-primary" onClick={onClose}>Close</button>}>
+      <div className="max-h-[62vh] overflow-auto"><table className="min-w-full text-sm">
+        <thead className="sticky top-0 bg-white"><tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-600"><th className="px-2 py-2">Site</th><th className="px-2">City</th><th className="px-2">Stage</th><th className="px-2">Owner</th><th className="px-2 text-right">QIS</th>{COMPONENTS.map(([k, l]) => <th key={k} className="px-2 text-right">{l} received / proposed</th>)}<th className="px-2 text-right">Outstanding</th><th /></tr></thead>
+        <tbody className="divide-y divide-slate-100">{[...rows].sort((a, b) => b.outstanding - a.outstanding).map(r => (
+          <tr key={r.key}><td className="max-w-[260px] truncate px-2 py-1.5 font-semibold">{r.deal ? <Link to={`/app/deals/${r.deal.id}`} className="text-brand-700 hover:underline">{r.name}</Link> : r.name}</td><td className="px-2">{r.city}</td><td className="whitespace-nowrap px-2">{r.stage}</td><td className="px-2">{r.owner || '—'}</td><td className="px-2 text-right">{fmtNum(r.qis)}</td>
+            {COMPONENTS.map(([k]) => <td key={k} className="whitespace-nowrap px-2 text-right"><b className="text-emerald-700">{short(r.comp[k].received)}</b> <span className="text-slate-500">/ {short(r.comp[k].proposed)}</span></td>)}
+            <td className="whitespace-nowrap px-2 text-right font-semibold text-red-600">{r.outstanding ? short(r.outstanding) : '—'}</td><td className="px-2 text-right">{r.deal && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onPay(r)}>{canPay ? '+ Payment' : 'Payments'}</button>}</td></tr>
+        ))}</tbody>
+      </table></div>
+    </Modal>
   )
 }
 

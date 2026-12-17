@@ -8,13 +8,14 @@ import { ArrowLeft, Pencil, ArrowRightLeft, Trash2, MapPin, Phone, Mail, AlertTr
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useConfig, stagesFor } from '../lib/config'
-import { permissions } from '../lib/deals'
+import { permissions, isHandedOver } from '../lib/deals'
 import { StageBadge, PageLoader, Empty, Pill, Modal, useToast } from '../components/ui'
 import { BaseMap, pinIcon } from '../components/maps'
 import { Marker } from 'react-leaflet'
 import { hasLoc } from '../lib/geo'
 import StageChangeModal from '../components/StageChangeModal'
 import DealForm from '../components/DealForm'
+import JourneyCard from '../components/JourneyCard'
 import { fmtDateTime, fmtDate, fmtINR, fmtNum, daysLabel, daysInt, stageAgeTone, timeAgo, POWER_FEASIBILITY, RECORD_TYPES, EXTRA_FIELDS, INTENTS, SITE_FORMATS, tabPath, tabLabel } from '../lib/format'
 
 export default function DealDetail() {
@@ -149,6 +150,7 @@ export default function DealDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Left: details */}
         <div className="space-y-4 lg:col-span-2">
+          {isHandedOver(deal) && <JourneyCard key={deal.stage_id} siteId={deal.id} />}
           <InfoCard title="Site">
             <Info label="Site type" value={deal.site_type} />
             {EXTRA_FIELDS.map(([k, label, type]) => (

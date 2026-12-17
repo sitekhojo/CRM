@@ -8,6 +8,7 @@ import { istDay } from '../lib/visits'
 import { fmtNum, SITE_TYPES } from '../lib/format'
 import { exportRows } from '../lib/excel'
 import { PageLoader, StageBadge } from './ui'
+import { useSessionState } from '../lib/session'
 import MultiSelect from './MultiSelect'
 import { BUCKETS, bucketOf } from './LeadStatus'
 
@@ -30,11 +31,11 @@ export default function Inflow() {
   const { deals, loading } = useDeals()
   const { team = [] } = useConfig()
   const { isAdmin } = useAuth()
-  const [ym, setYm] = useState(istDay().slice(0, 7))
-  const [types, setTypes] = useState(['Franchise', 'Private'])
-  const [regions, setRegions] = useState([])
-  const [kind, setKind] = useState('')
-  const [group, setGroup] = useState('owner')
+  const [ym, setYm] = useSessionState('inflow:month', istDay().slice(0, 7))
+  const [types, setTypes] = useSessionState('inflow:types', ['Franchise', 'Private'])
+  const [regions, setRegions] = useSessionState('inflow:regions', [])
+  const [kind, setKind] = useSessionState('inflow:kind', '')
+  const [group, setGroup] = useSessionState('inflow:group', 'owner')
   const [list, setList] = useState(null) // { title, rows }
   const [viaLog, setViaLog] = useState(null)
   const [wk, setWk] = useState('') // '' = whole month, else 0..3

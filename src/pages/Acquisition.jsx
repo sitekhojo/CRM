@@ -8,6 +8,7 @@ import { readSheet, normaliseRow, toNum, downloadTemplate, exportRows } from '..
 import { useTargets, matchAll, locationStatus, STATUS, PRIORITIES, PRIORITY_KEYS, monthLabel, parseMonth, normPriority, TARGET_FIELDS, DEFAULT_RADIUS_M } from '../lib/acquisition'
 import { validLatLng } from '../lib/geo'
 import { fmtNum } from '../lib/format'
+import { useSessionState } from '../lib/session'
 import { Modal, PageLoader, Empty, StageBadge, useToast } from '../components/ui'
 import MultiSelect, { SingleSelect } from '../components/MultiSelect'
 import Forecast from '../components/Forecast'
@@ -29,10 +30,13 @@ export default function Acquisition() {
   const { isAdmin } = useAuth()
   const toast = useToast()
   const nav = useNavigate()
-  const [f, setF] = useState({ q: '', priority: [], city: [], month: '', status: [] })
+  const [f, setF] = useSessionState('desk:locations', { q: '', priority: [], city: [], month: '', status: [] })
   const [open, setOpen] = useState({})
   const [upOpen, setUpOpen] = useState(false)
-  const [tab, setTab] = useState(() => (t => (!t || t === 'forecast' ? 'list' : t))(new URLSearchParams(window.location.search).get('tab')))
+  const urlTab = new URLSearchParams(window.location.search).get('tab')
+  const [savedTab, setTab] = useSessionState('desk:tab', 'list')
+  const [fromUrl, setFromUrl] = useState(urlTab && urlTab !== 'forecast' ? urlTab : null) // a link to a tab wins until another tab is clicked
+  const tab = fromUrl || savedTab
 
   const m = useMemo(() => {
     if (!deals) return null
@@ -86,7 +90,7 @@ export default function Acquisition() {
       </div>
       <div className="mb-4 flex gap-1 border-b border-slate-200">
         {[['list', 'Pipeline list'], ['inflow', 'Inflow'], ['payments', 'Franchise payments'], ['team', 'Team activity'], ['locations', `Priority locations${m.all.length ? ` (${m.all.length})` : ''}`]].map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+          <button key={k} onClick={() => { setFromUrl(null); setTab(k) }} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
 

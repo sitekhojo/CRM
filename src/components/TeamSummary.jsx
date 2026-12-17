@@ -4,6 +4,7 @@ import { REGIONS } from '../lib/config'
 import { addDays, fmtDay, fetchVisits } from '../lib/visits'
 import { haversine } from '../lib/geo'
 import { fmtNum } from '../lib/format'
+import { useSessionState } from '../lib/session'
 import LeadStatus from './LeadStatus'
 
 /** Working days = Mon–Fri between from and to (inclusive). */
@@ -21,7 +22,7 @@ const TYPES = [['new_site', 'New site'], ['follow_up', 'Follow-up'], ['franchise
  *  2. Leads & deals created — how many were backed by a logged field visit, and how many were not.
  */
 export default function TeamSummary({ label, from, to, visits, deals, team, people, colorOf }) {
-  const [tab, setTab] = useState('time')
+  const [tab, setTab] = useSessionState('teamSummary:tab', 'time')
   const [open, setOpen] = useState(null) // { name, key } — name is TEAM for the total row
   // Visits from 60 days before the period, to check whether a site was visited before it was created
   const [history, setHistory] = useState(null)

@@ -15,6 +15,7 @@ import { BaseMap, FitBounds } from './maps'
 import MultiSelect from './MultiSelect'
 import { Modal, PageLoader, Empty, Field, useToast } from './ui'
 import { PriorityChip } from '../pages/Acquisition'
+import { useSessionState } from '../lib/session'
 import TeamSummary from './TeamSummary'
 
 const numIcon = (n, color) => L.divIcon({
@@ -32,9 +33,9 @@ export default function TeamActivity() {
   const { isAdmin } = useAuth()
   const toast = useToast()
   const today = istDay()
-  const [day, setDay] = useState(today)
-  const [mode, setMode] = useState('day')
-  const [people, setPeople] = useState([])
+  const [day, setDay] = useSessionState('teamActivity:day', today)
+  const [mode, setMode] = useSessionState('teamActivity:mode', 'day')
+  const [people, setPeople] = useSessionState('teamActivity:people', [])
   const [visits, setVisits] = useState(null)
   const [edit, setEdit] = useState(null)
   const [missingOpen, setMissingOpen] = useState(false)

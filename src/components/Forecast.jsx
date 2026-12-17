@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDeals, applyFilters, EMPTY_FILTERS, fetchNetworkPoints, exitOf, isTrackerSite, addedDay, isBulkImport } from '../lib/deals'
+import { useDeals, applyFilters, EMPTY_FILTERS, fetchNetworkPoints, exitOf, isHandedOver, isTrackerSite, addedDay, isBulkImport } from '../lib/deals'
 import { useConfig } from '../lib/config'
+import { useSessionState } from '../lib/session'
 import { useAuth } from '../lib/auth'
 import { fmtNum, fmtDate, INTENTS } from '../lib/format'
 import DealFilters from './DealFilters'
@@ -48,11 +49,11 @@ export default function Forecast({ view = 'table' }) {
   const { cities = [] } = useConfig()
   const { isAdmin } = useAuth()
   const [network, setNetwork] = useState([])
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [filters, setFilters] = useSessionState('pipelineList:filters', EMPTY_FILTERS)
   const [detail, setDetail] = useState(null) // { title, pick: m => rows }
-  const [scope, setScope] = useState('both')
+  const [scope, setScope] = useSessionState('pipelineList:scope', 'both')
   const [chipBy, setChipBy] = useState('intent')
-  const [typeFilter, setTypeFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useSessionState('pipelineList:type', '')
   useEffect(() => { fetchNetworkPoints().then(setNetwork).catch(() => {}) }, [])
 
   const m = useMemo(() => {
@@ -63,7 +64,7 @@ export default function Forecast({ view = 'table' }) {
     const net = network.filter(n => n.point_type === 'own_station' && (!filters.city.length || filters.city.includes(n.city))
       && (!filters.siteType.length || filters.siteType.includes(n.site_type)) && (!filters.region.length || filters.region.includes(regionOf[String(n.city || '').toLowerCase()])))
 
-    const openPipe = rows.filter(r => r.stage_category === 'active')           // still to hand over (Hold excluded)
+    const openPipe = rows.filter(r => ['active', 'approved'].includes(r.stage_category) && !isHandedOver(r))           // still to hand over (Hold excluded)
     const notLive = rows.filter(r => ['active', 'approved'].includes(r.stage_category)) // still to energize
     const ho = {
       done: sum(rows.filter(r => { const x = exitOf(r); return x?.kind === 'ho' && ym(x.date) === cur })),
@@ -91,8 +92,8 @@ export default function Forecast({ view = 'table' }) {
       both: r => inM(r.extra?.expected_ho, c) || inM(r.extra?.expected_ho, n) || inM(r.extra?.expected_en, c) || inM(r.extra?.expected_en, n),
       this: r => inM(r.extra?.expected_ho, c) || inM(r.extra?.expected_en, c),
       next: r => inM(r.extra?.expected_ho, n) || inM(r.extra?.expected_en, n),
-      slipped: r => (r.stage_category === 'active' && r.extra?.expected_ho && r.extra.expected_ho < m.today) || (r.extra?.expected_en && r.extra.expected_en < m.today),
-      nodate: r => (r.stage_category === 'active' && !r.extra?.expected_ho) || !r.extra?.expected_en,
+      slipped: r => (!isHandedOver(r) && r.extra?.expected_ho && r.extra.expected_ho < m.today) || (r.extra?.expected_en && r.extra.expected_en < m.today),
+      nodate: r => (!isHandedOver(r) && !r.extra?.expected_ho) || !r.extra?.expected_en,
       all: () => true,
     }[scope]
     const list = m.notLive.filter(pick)
@@ -265,7 +266,7 @@ export function PlanTable({ rows, onChanged, today }) {
             <td className="px-2 py-2"><StageCell deal={r} onChanged={changed} /></td>
             <td className="px-2 py-2"><IntentCell deal={r} onChanged={changed} /></td>
             <td className="px-2 py-2 text-right font-semibold"><EditCell deal={r} field="qis_count" type="number" label="QIS" onChanged={changed} /></td>
-            <td className="px-2 py-2">{['approved', 'live'].includes(r.stage_category)
+            <td className="px-2 py-2">{isHandedOver(r)
               ? <div><DateCell deal={r} field="ho_date" label="Handover date" onChanged={changed} /><div className="text-[10px] font-semibold uppercase text-cyan-700">handed over</div></div>
               : <EditCell deal={r} field="expected_ho" label="Expected HO" onChanged={changed} className={late(r.extra?.expected_ho) ? 'font-semibold text-red-600' : ''} />}</td>
             <td className="px-2 py-2"><DateTrend list={moves[r.id]?.expected_ho} /></td>

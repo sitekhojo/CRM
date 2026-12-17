@@ -1,12 +1,13 @@
 import { useMemo, useState, useEffect } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Table2, Columns3, Download, Upload, Rows3, Plus, Handshake, ArrowUpDown } from 'lucide-react'
-import { useDeals, applyFilters, EMPTY_FILTERS } from '../lib/deals'
+import { useDeals, applyFilters, EMPTY_FILTERS, isHandedOver } from '../lib/deals'
 import { useAuth } from '../lib/auth'
 import { useConfig, stagesFor } from '../lib/config'
 import DealFilters from '../components/DealFilters'
 import { SingleSelect } from '../components/MultiSelect'
-import PeriodBar, { periodRange, periodLabel, isoDay } from '../components/PeriodBar'
+import MonthPicker from '../components/MonthPicker'
+import { useSessionState } from '../lib/session'
 import { StageBadge, PageLoader, Empty, Pill } from '../components/ui'
 import { fmtNum, fmtDate, fmtINR, daysInt, stageAgeTone, AGE_TONES, POWER_FEASIBILITY, RECORD_TYPES, INTENTS, SITE_FORMATS, tabLabel } from '../lib/format'
 import { exportRows, DEAL_COLUMNS } from '../lib/excel'
@@ -23,35 +24,26 @@ import { useColumns, ColumnPicker, useHScroll, ScrollButtons, EdgeArrows } from 
 
 const late = d => !!d && d < new Date().toISOString().slice(0, 10)
 
-export default function Deals({ fixedType, fixedSiteType }) {
+/** Filters are remembered per tab; a list opened from a link keeps its own copy, so the tab's own filters stay as they were. */
+export default function Deals(props) {
+  const { pathname, search } = useLocation()
+  return <DealsList key={pathname + search} memory={`list:${pathname}${search}`} {...props} />
+}
+
+function DealsList({ fixedType, fixedSiteType, memory }) {
   const { deals, loading, reload } = useDeals()
   const { stages = [] } = useConfig()
   const { user, isAdmin } = useAuth()
   const [params] = useSearchParams()
   const list = k => (params.get(k) ? params.get(k).split(',') : [])
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useSessionState(memory, () => ({
     ...EMPTY_FILTERS, q: params.get('q') || '', stage: list('stage'), city: list('city'), siteType: fixedSiteType ? [fixedSiteType] : list('siteType'), region: list('region'), owner: list('owner'),
     recordType: fixedType || params.get('type') || '', age: params.get('age') || '', from: params.get('from') || '', to: params.get('to') || '',
     ho: params.get('ho') || '', en: params.get('en') || '', openOnly: params.get('open') === '1', inPipe: params.get('inp') || '', pipeAt: params.get('at') || '', exit: params.get('exit') || '', worked: params.get('worked') || '', eho: params.get('eho') || '', een: params.get('een') || '', iocl: params.get('iocl') || '', cat: list('cat'),
-  })
+  }))
   const fromCard = params.get('card')
-  const [pkind, setPkind] = useState(params.get('from') || params.get('to') || (params.get('inp') && params.get('inp') !== ',') ? 'custom' : 'all')
-  const [pmode, setPmode] = useState(params.get('inp') ? 'pipe' : 'added') // added in period | in pipeline during period
-  const onPeriod = v => {
-    setPkind(v.kind)
-    applyPeriod(v.kind, v.from, v.to, pmode)
-  }
-  const curRange = () => { const [a = '', b = ''] = (filters.inPipe || '').split(','); return filters.inPipe ? [a, b] : [filters.from, filters.to] }
-  const applyPeriod = (kind, from, to, mode) => {
-    let a = '', b = ''
-    if (kind === 'custom') { a = from || ''; b = to || '' } else if (kind !== 'all') { const [x, y] = periodRange({ kind }); a = isoDay(x); b = isoDay(y) }
-    setFilters(f => (mode === 'pipe' && kind !== 'all' ? { ...f, from: '', to: '', inPipe: `${a},${b}` } : { ...f, from: a, to: b, inPipe: '' }))
-  }
-  useEffect(() => { if (!filters.from && !filters.to && !filters.inPipe && !['all', 'custom'].includes(pkind)) setPkind('all') }, [filters.from, filters.to, filters.inPipe]) // eslint-disable-line
-  const [rA, rB] = curRange()
-  const pLabel = periodLabel({ kind: pkind }, ...periodRange({ kind: pkind, from: rA, to: rB }))
   const [view, setView] = useState(() => localStorage.getItem('dealsView') || 'table')
-  const [sort, setSort] = useState({ key: 'created_at', dir: 'desc' })
+  const [sort, setSort] = useSessionState(memory + ':sort', { key: 'created_at', dir: 'desc' })
   const [importOpen, setImportOpen] = useState(false)
   const nav = useNavigate()
   const { targets } = useTargets()
@@ -64,7 +56,7 @@ export default function Deals({ fixedType, fixedSiteType }) {
     { key: 'zone', label: 'Zone', sort: 'zone', cell: d => (d.zone ? <span title={d.zone_name || ''} className={`rounded px-1.5 py-0.5 text-xs font-bold ${ZONES[d.zone]?.cls}`}>{d.zone}</span> : <span className="text-xs text-slate-300">—</span>) },
     { key: 'stage', label: 'Stage', sort: 'stage_order', click: true, cell: d => <StageCell deal={d} onChanged={reload} /> },
     { key: 'qis', label: 'QIS', sort: 'qis', td: 'font-semibold', cell: d => fmtNum(d.qis) },
-    { key: 'exp_ho', label: 'Expected HO', sort: 'exp_ho', td: 'whitespace-nowrap', click: true, cell: d => (d.extra?.ho_date || d.stage_category === 'live' ? <span className="text-xs text-slate-400" title="Already handed over">Done</span> : <EditCell deal={d} field="expected_ho" label="Expected HO" onChanged={reload} className={late(d.extra?.expected_ho) ? 'font-semibold text-red-600' : ''} />) },
+    { key: 'exp_ho', label: 'Expected HO', sort: 'exp_ho', td: 'whitespace-nowrap', click: true, cell: d => (isHandedOver(d) ? <span className="text-xs text-slate-400" title="Already handed over">Done</span> : <EditCell deal={d} field="expected_ho" label="Expected HO" onChanged={reload} className={late(d.extra?.expected_ho) ? 'font-semibold text-red-600' : ''} />) },
     { key: 'exp_en', label: 'Expected energisation', sort: 'exp_en', td: 'whitespace-nowrap', click: true, cell: d => (d.stage_category === 'live' ? <span className="text-xs text-slate-400" title="Already energized">Live</span> : <EditCell deal={d} field="expected_en" label="Expected energisation" onChanged={reload} className={late(d.extra?.expected_en) ? 'font-semibold text-red-600' : ''} />) },
     { key: 'days', label: 'Days in stage', sort: 'days_in_stage', td: 'whitespace-nowrap', cell: d => { const t = stageAgeTone(d.days_in_stage, d.stage_category); return <span title={t.label} className={`inline-block min-w-[2.5rem] rounded-md px-2 py-1 text-center text-sm font-bold ${t.cls}`}>{daysInt(d.days_in_stage) ?? '—'}</span> } },
     { key: 'city', label: 'City', sort: 'city', cell: d => <>{d.city}{d.region && <div className="text-[10px] text-slate-400">{d.region}</div>}</> },
@@ -84,7 +76,6 @@ export default function Deals({ fixedType, fixedSiteType }) {
   const cols = useColumns('dealsColumns_v4', COLS)
   const hs = useHScroll()
 
-  useEffect(() => { setFilters(f => ({ ...f, q: params.get('q') || f.q })) }, [params])
   useEffect(() => { try { localStorage.setItem('dealsView', view) } catch { /* ignore */ } }, [view])
 
   const rows = useMemo(() => {
@@ -155,10 +146,10 @@ export default function Deals({ fixedType, fixedSiteType }) {
       <div className="mb-4">
         <DealFilters value={filters} onChange={f => setFilters({ ...f, recordType: fixedType || f.recordType, siteType: fixedSiteType ? [fixedSiteType] : f.siteType })} show={['q', 'region', 'city', 'owner', ...(fixedType ? [] : ['type']), 'stage', 'zone', ...(fixedSiteType ? [] : ['siteType']), 'format']} />
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <PeriodBar allTime value={{ kind: pkind, from: rA, to: rB }} onChange={onPeriod} label={pLabel} prefix={pmode === 'pipe' ? 'Sites in pipeline' : 'Sites added'} />
-          {pkind !== 'all' && (
-            <SingleSelect value={pmode} allValue="added" onChange={v => { setPmode(v); applyPeriod(pkind, rA, rB, v) }}
-              options={[{ value: 'added', label: 'Added in this period' }, { value: 'pipe', label: 'In pipeline in this period' }]} />
+          <MonthPicker allTime value={filters.months} onChange={months => setFilters(f => ({ ...f, months }))} />
+          {filters.months.length > 0 && (
+            <SingleSelect value={filters.monthMode} allValue="added" onChange={monthMode => setFilters(f => ({ ...f, monthMode }))}
+              options={[{ value: 'added', label: 'Added in these months' }, { value: 'pipe', label: 'In pipeline by these months' }]} />
           )}
         </div>
       </div>

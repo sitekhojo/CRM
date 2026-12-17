@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { supabase } from './supabase'
+import { clearSessionState } from './session'
 
 const AuthCtx = createContext(null)
 
@@ -30,9 +31,10 @@ export function AuthProvider({ children }) {
     session, profile,
     user: session?.user || null,
     loading: session === undefined || (session && !profile),
+    isDeployment: profile?.role === 'deployment',
     isAdmin: profile?.role === 'admin' && profile?.is_active,
     signIn: (email, password) => supabase.auth.signInWithPassword({ email, password }),
-    signOut: () => supabase.auth.signOut(),
+    signOut: () => { clearSessionState(); return supabase.auth.signOut() },
     reloadProfile: () => loadProfile(session),
     recovery, clearRecovery: () => setRecovery(false),
   }

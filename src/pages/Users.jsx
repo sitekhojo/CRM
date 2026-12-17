@@ -70,7 +70,7 @@ export default function Users() {
                 <td className="td"><input className="input w-32 py-1" defaultValue={u.phone || ''} onBlur={e => e.target.value !== (u.phone || '') && patch(u.id, { phone: e.target.value || null })} /></td>
                 <td className="td">
                   <select className="input w-auto py-1" value={u.role} disabled={u.id === profile.id} onChange={e => patch(u.id, { role: e.target.value })}>
-                    <option value="team">Team</option><option value="admin">Admin</option>
+                    <option value="team">Team</option><option value="deployment">Deployment</option><option value="admin">Admin</option>
                   </select>
                 </td>
                 <td className="td">
@@ -100,7 +100,7 @@ export default function Users() {
             <Field label="Full name"><input className="input" required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></Field>
             <Field label="Email (login id)"><input className="input" type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></Field>
             <Field label="Phone"><input className="input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></Field>
-            <Field label="Role"><select className="input" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}><option value="team">Team — scout & manage own deals</option><option value="admin">Admin — full access</option></select></Field>
+            <Field label="Role"><select className="input" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}><option value="team">Team — scout & manage own deals</option><option value="deployment">Deployment — only the Deployment page</option><option value="admin">Admin — full access</option></select></Field>
             <Field label="Initial password" hint="At least 8 characters. They can change it after logging in."><input className="input font-mono" required minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></Field>
             <button className="btn-primary w-full" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button>
           </form>

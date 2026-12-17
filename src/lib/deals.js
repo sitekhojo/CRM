@@ -29,6 +29,9 @@ export function inPipeline(d, from, to) {
 const localDay = v => { if (!v) return null; const s = String(v); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const d = new Date(v); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export const addedDay = d => localDay(d.created_at)
 
+/** Actually handed over: the site is at Handover Done or Energized today. A leftover handover date alone doesn't count. */
+export const isHandedOver = d => d?.stage_category === 'live' || (d?.stage_category === 'approved' && Number(d.stage_order) >= 6)
+
 /**
  * When and how a site left the pipeline (pipeline = Scouting → Agreement, plus Hold).
  * Handed over = first exit for sites now at Handover Done / Energized (or dropped after handover).
@@ -36,7 +39,7 @@ export const addedDay = d => localDay(d.created_at)
 export function exitOf(d) {
   const ho = d.extra?.ho_date || d.extra?.energized_on
   let x = null
-  if (['approved', 'live'].includes(d.stage_category)) x = { kind: 'ho', date: localDay(ho || d.stage_entered_at) }
+  if (isHandedOver(d)) x = { kind: 'ho', date: localDay(ho || d.stage_entered_at) }
   else if (d.stage_category === 'dropped') x = ho ? { kind: 'ho', date: localDay(ho) } : { kind: 'dropped', date: localDay(d.stage_entered_at) }
   if (!x) return null
   const a = addedDay(d) // a site can't leave before it was added
@@ -57,7 +60,7 @@ export function workedIn(d, from, to) {
 }
 export const dayBefore = day => { const t = new Date(day + 'T12:00:00'); t.setDate(t.getDate() - 1); return localDay(t) }
 
-export const EMPTY_FILTERS = { q: '', city: [], recordType: '', stage: [], siteType: [], region: [], owner: [], member: '', from: '', to: '', zone: [], overdue: false, mine: false, age: '', ho: '', en: '', openOnly: false, inPipe: '', pipeAt: '', exit: '', worked: '', format: '', eho: '', een: '', iocl: '', cat: [] }
+export const EMPTY_FILTERS = { q: '', city: [], recordType: '', stage: [], siteType: [], region: [], owner: [], member: '', from: '', to: '', zone: [], overdue: false, mine: false, age: '', ho: '', en: '', openOnly: false, inPipe: '', pipeAt: '', exit: '', worked: '', format: '', eho: '', een: '', iocl: '', cat: [], months: [], monthMode: 'added' }
 
 /** Apply the shared filter bar to a list of deals. */
 /** Energized stations loaded from the QIS tracker (not pipeline work — kept out of pipeline metrics). */
@@ -71,7 +74,7 @@ export function applyFilters(deals, f, userId) {
   const q = f.q.trim().toLowerCase()
   const from = f.from ? new Date(f.from + 'T00:00:00') : null
   const to = f.to ? new Date(f.to + 'T23:59:59') : null
-  const pipelineView = !!(f.from || f.to || f.pipeAt || f.exit || f.worked || f.inPipe)
+  const pipelineView = !!(f.from || f.to || f.pipeAt || f.exit || f.worked || f.inPipe || f.months?.length)
   return deals.filter(d => {
     if (pipelineView && isTrackerSite(d)) return false
     if (f.city?.length && !f.city.includes(d.city)) return false
@@ -90,15 +93,18 @@ export function applyFilters(deals, f, userId) {
     if (f.worked) { const [a, b] = f.worked.split(','); if (!workedIn(d, a, b)) return false }
     if (f.exit) { const [k, a, b] = f.exit.split(','); const x = exitOf(d); if (!x || x.kind !== k || !x.date || x.date < a || x.date > b) return false }
     if (f.inPipe) { const [a, b] = f.inPipe.split(','); if (!inPipeline(d, a, b)) return false }
+    if (f.months?.length) {
+      if (f.monthMode === 'pipe') { if (!inPipeline(d, '', f.months[f.months.length - 1] + '-31')) return false } else if (!f.months.includes(String(addedDay(d) || '').slice(0, 7))) return false
+    }
     if (f.cat?.length && !f.cat.includes(d.stage_category)) return false
     if (f.iocl) { const io = d.extra?.spp_account === 'IOCL' || d.extra?.original_site_type === 'IOCL'; if ((f.iocl === '1') !== io) return false }
-    if (f.eho) { const [a, b] = f.eho.split(','); const x = d.extra?.expected_ho; if (d.extra?.ho_date || d.stage_category === 'live' || !x || x < a || x > b) return false }
+    if (f.eho) { const [a, b] = f.eho.split(','); const x = d.extra?.expected_ho; if (isHandedOver(d) || !x || x < a || x > b) return false }
     if (f.een) {
       if (d.stage_category === 'live') return false
       const x = d.extra?.expected_en
       if (f.een === 'none') { if (x) return false } else if (f.een.startsWith('out,')) { const [, a, b] = f.een.split(','); if (x && x >= a && x <= b) return false } else { const [a, b] = f.een.split(','); if (!x || x < a || x > b) return false }
     }
-    if (f.ho) { const [a, b] = f.ho.split(','); const x = d.extra?.ho_date; if (!x || x < a || x > b) return false }
+    if (f.ho) { const [a, b] = f.ho.split(','); const x = d.extra?.ho_date; if (!isHandedOver(d) || !x || x < a || x > b) return false }
     if (f.en) { const [a, b] = f.en.split(','); const x = d.extra?.energized_on; if (!x || x < a || x > b) return false }
     if (f.age) {
       const [lo, hi] = f.age.split('-').map(v => (v === '' ? Infinity : Number(v)))
