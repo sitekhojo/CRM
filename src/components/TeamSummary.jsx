@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { isBulkImport, isTrackerSite } from '../lib/deals'
 import { REGIONS } from '../lib/config'
 import { addDays, fmtDay, fetchVisits } from '../lib/visits'
@@ -10,6 +10,7 @@ import LeadStatus from './LeadStatus'
 export const workingDays = (from, to) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) if (![0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay())) out.push(d); return out }
 const day10 = d => String(d || '').slice(0, 10)
 const qisOf = d => Number(d.extra?.qis_count) || 0
+const TEAM = '__team'
 const NEAR_M = 300 // a visit within 300 m of the site counts as a field visit
 
 const TYPES = [['new_site', 'New site'], ['follow_up', 'Follow-up'], ['franchisee_meeting', 'Franchisee'], ['discom', 'Discom'], ['other', 'Other']]
@@ -21,7 +22,7 @@ const TYPES = [['new_site', 'New site'], ['follow_up', 'Follow-up'], ['franchise
  */
 export default function TeamSummary({ label, from, to, visits, deals, team, people, colorOf }) {
   const [tab, setTab] = useState('time')
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(null) // { name, key } — name is TEAM for the total row
   // Visits from 60 days before the period, to check whether a site was visited before it was created
   const [history, setHistory] = useState(null)
   useEffect(() => { setHistory(null); fetchVisits(addDays(from, -60), to).then(setHistory).catch(() => setHistory([])) }, [from, to])
@@ -59,7 +60,7 @@ export default function TeamSummary({ label, from, to, visits, deals, team, peop
       const no = mine.filter(d => !ok.includes(d))
       const skipped = visits.filter(v => v.member === n && v.visit_type === 'new_site' && !v.lead_created)
       const reasons = {}; skipped.forEach(v => { const k = v.no_lead_reason || 'No reason'; reasons[k] = (reasons[k] || 0) + 1 })
-      return { skipped: skipped.length, reasons: Object.entries(reasons).map(([k, c]) => `${k}: ${c}`).join('\n'), name: n, region: regionOf[n] || '—', total: mine.length, leads: mine.filter(d => d.record_type === 'lead').length, dealsN: mine.filter(d => d.record_type !== 'lead').length, ok: ok.length, no: no.length, noQis: no.reduce((a, d) => a + qisOf(d), 0), noList: no }
+      return { mine, okList: ok, skipList: skipped, skipped: skipped.length, reasons: Object.entries(reasons).map(([k, c]) => `${k}: ${c}`).join('\n'), name: n, region: regionOf[n] || '—', total: mine.length, leads: mine.filter(d => d.record_type === 'lead').length, dealsN: mine.filter(d => d.record_type !== 'lead').length, ok: ok.length, no: no.length, noQis: no.reduce((a, d) => a + qisOf(d), 0), noList: no }
     }).filter(r => r.total || r.skipped || people.length).sort((a, b) => b.no - a.no || b.total - a.total || a.name.localeCompare(b.name))
 
     return { wd: wd.length, time, made, names, regionOf }
@@ -67,6 +68,52 @@ export default function TeamSummary({ label, from, to, visits, deals, team, peop
 
   const tTot = k => m.time.reduce((a, r) => a + (k in r.byType ? r.byType[k] : r[k]), 0)
   const cTot = k => m.made.reduce((a, r) => a + r[k], 0)
+
+  // Click-through lists behind every number in "Leads & deals created"
+  const LISTS = {
+    all: ['everything created', r => r.mine],
+    leads: ['leads created', r => r.mine.filter(d => d.record_type === 'lead')],
+    deals: ['deals created', r => r.mine.filter(d => d.record_type !== 'lead')],
+    ok: ['created with a field visit', r => r.okList],
+    no: ['created without a field visit', r => r.noList],
+    skipped: ['scouted, no lead created', r => r.skipList],
+  }
+  const num = (name, key, n, cls, text = n) => n ? (
+    <button type="button" aria-expanded={open?.name === name && open?.key === key} title="Click to see the list"
+      onClick={() => setOpen(open?.name === name && open?.key === key ? null : { name, key })}
+      className={`underline decoration-dotted underline-offset-2 hover:decoration-solid ${open?.name === name && open?.key === key ? 'rounded bg-slate-200 px-1' : ''} ${cls}`}>{text}</button>
+  ) : <span className="text-slate-300">—</span>
+  const detail = name => {
+    if (open?.name !== name) return null
+    const [what, pick] = LISTS[open.key]
+    const rows = name === TEAM ? m.made : m.made.filter(r => r.name === name)
+    const items = rows.flatMap(r => pick(r).map(x => ({ x, who: r.name, visited: r.okList.includes(x) })))
+    if (!items.length) return null
+    const qis = open.key === 'skipped' ? 0 : items.reduce((a, i) => a + qisOf(i.x), 0)
+    return (
+      <tr><td colSpan={9} className="border-y border-slate-200 bg-slate-50 px-4 py-2 text-left font-normal">
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-xs font-bold text-slate-700">{name === TEAM ? 'Team' : name} · {what} ({items.length}){qis ? ` · ${fmtNum(qis)} QIS` : ''}</p>
+          <button type="button" className="text-xs text-slate-500 hover:text-slate-800" onClick={() => setOpen(null)}>Close</button>
+        </div>
+        <ul className="grid max-h-80 gap-x-4 gap-y-0.5 overflow-y-auto text-xs text-slate-700 sm:grid-cols-2">
+          {items.map(({ x, who, visited }) => open.key === 'skipped' ? (
+            <li key={x.id}>
+              {name === TEAM && <span className="font-semibold">{who} · </span>}{fmtDay(x.visit_date)} · <span className="font-semibold text-amber-700">{x.no_lead_reason || 'No reason'}</span>{x.remarks ? ` · ${x.remarks}` : ''}
+              {x.latitude != null && <a href={`https://www.google.com/maps?q=${x.latitude},${x.longitude}`} target="_blank" rel="noreferrer" className="ml-1 text-sky-700 hover:underline">Map</a>}
+            </li>
+          ) : (
+            <li key={x.id}>
+              <a href={`/app/deals/${x.id}`} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline"><span className="font-mono">{x.site_code}</span> {x.name}</a> · {x.city} · {fmtDay(day10(x.created_at))}{qisOf(x) ? ` · ${fmtNum(qisOf(x))} QIS` : ''}
+              {name === TEAM && <span className="text-slate-500"> · {who}</span>}
+              {['all', 'leads', 'deals'].includes(open.key) && <span className={visited ? 'text-emerald-700' : 'text-red-600'}> · {visited ? 'visited' : 'no visit'}</span>}
+              {x.latitude == null && <span className="text-amber-600"> · no location</span>}
+            </li>
+          ))}
+        </ul>
+      </td></tr>
+    )
+  }
 
   return (
     <div className="card mx-auto max-w-5xl overflow-hidden">
@@ -120,42 +167,33 @@ export default function TeamSummary({ label, from, to, visits, deals, team, peop
               {m.made.map(r => {
                 const pct = r.total ? Math.round((100 * r.ok) / r.total) : 0
                 return (
-                  <tr key={r.name} className={r.no ? 'bg-red-50/40' : ''}>
+                  <Fragment key={r.name}><tr className={r.no ? 'bg-red-50/40' : ''}>
                     <td className="px-4 py-1.5 font-semibold text-slate-800"><span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: colorOf[r.name] }} />{r.name}<span className="ml-1.5 text-[11px] font-normal text-slate-400">{r.region}</span></td>
-                    <td className="px-2 text-right font-extrabold text-navy-900">{r.total}</td>
-                    <td className="px-2 text-right text-slate-600">{r.leads || '—'}</td><td className="px-2 text-right text-slate-600">{r.dealsN || '—'}</td>
-                    <td className="px-2 text-right font-semibold text-emerald-700">{r.ok || '—'}</td>
-                    <td className="px-2 text-right">{r.no ? <button onClick={() => setOpen(open === r.name ? null : r.name)} className="font-extrabold text-red-600 underline decoration-dotted">{r.no}</button> : <span className="text-slate-300">—</span>}</td>
-                    <td className="px-2 text-right text-red-600">{r.noQis ? fmtNum(r.noQis) : <span className="text-slate-300">—</span>}</td>
-                    <td className="px-2 text-right" title={r.reasons}>{r.skipped ? <span className="cursor-help font-semibold text-amber-600 underline decoration-dotted">{r.skipped}</span> : <span className="text-slate-300">—</span>}</td>
-                    <td className="px-4 text-right"><span className={`rounded px-1.5 py-0.5 text-xs font-bold ${pct >= 80 ? 'bg-emerald-50 text-emerald-700' : pct >= 50 ? 'bg-amber-50 text-amber-700' : 'bg-red-100 text-red-700'}`}>{r.total ? `${pct}%` : '—'}</span></td>
-                  </tr>
+                    <td className="px-2 text-right font-extrabold text-navy-900">{num(r.name, 'all', r.total, '')}</td>
+                    <td className="px-2 text-right text-slate-600">{num(r.name, 'leads', r.leads, '')}</td><td className="px-2 text-right text-slate-600">{num(r.name, 'deals', r.dealsN, '')}</td>
+                    <td className="px-2 text-right font-semibold text-emerald-700">{num(r.name, 'ok', r.ok, '')}</td>
+                    <td className="px-2 text-right">{num(r.name, 'no', r.no, 'font-extrabold text-red-600')}</td>
+                    <td className="px-2 text-right text-red-600">{num(r.name, 'no', r.noQis, '', fmtNum(r.noQis))}</td>
+                    <td className="px-2 text-right" title={r.reasons}>{num(r.name, 'skipped', r.skipped, 'font-semibold text-amber-600')}</td>
+                    <td className="px-4 text-right"><span className={`rounded px-1.5 py-0.5 text-xs font-bold ${pct >= 80 ? 'bg-emerald-50 text-emerald-700' : pct >= 50 ? 'bg-amber-50 text-amber-700' : 'bg-red-100 text-red-700'}`}>{num(r.name, 'all', r.total, '', `${pct}%`)}</span></td>
+                  </tr>{detail(r.name)}</Fragment>
                 )
               })}
               {!m.made.length && <tr><td colSpan={9} className="px-4 py-6 text-center text-slate-400">No leads or deals created in this period.</td></tr>}
             </tbody>
             <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
-              <tr><td className="px-4 py-2">Team</td><td className="px-2 text-right">{cTot('total')}</td><td className="px-2 text-right">{cTot('leads')}</td><td className="px-2 text-right">{cTot('dealsN')}</td>
-                <td className="px-2 text-right text-emerald-700">{cTot('ok')}</td><td className="px-2 text-right text-red-600">{cTot('no')}</td><td className="px-2 text-right text-red-600">{fmtNum(cTot('noQis'))}</td><td className="px-2 text-right text-amber-600">{cTot('skipped')}</td>
-                <td className="px-4 text-right">{cTot('total') ? `${Math.round((100 * cTot('ok')) / cTot('total'))}%` : '—'}</td></tr>
+              <tr><td className="px-4 py-2">Team</td><td className="px-2 text-right">{num(TEAM, 'all', cTot('total'), '')}</td><td className="px-2 text-right">{num(TEAM, 'leads', cTot('leads'), '')}</td><td className="px-2 text-right">{num(TEAM, 'deals', cTot('dealsN'), '')}</td>
+                <td className="px-2 text-right text-emerald-700">{num(TEAM, 'ok', cTot('ok'), '')}</td><td className="px-2 text-right text-red-600">{num(TEAM, 'no', cTot('no'), '')}</td><td className="px-2 text-right text-red-600">{num(TEAM, 'no', cTot('noQis'), '', fmtNum(cTot('noQis')))}</td><td className="px-2 text-right text-amber-600">{num(TEAM, 'skipped', cTot('skipped'), '')}</td>
+                <td className="px-4 text-right">{num(TEAM, 'all', cTot('total'), '', `${Math.round((100 * cTot('ok')) / (cTot('total') || 1))}%`)}</td></tr>
+              {detail(TEAM)}
             </tfoot>
           </table>
-          {open && (
-            <div className="border-t border-red-100 bg-red-50/50 px-4 py-2">
-              <p className="mb-1 text-xs font-bold text-red-700">{open} · created without a field visit</p>
-              <ul className="grid gap-x-4 text-xs text-slate-700 sm:grid-cols-2">
-                {m.made.find(r => r.name === open)?.noList.map(d => (
-                  <li key={d.id} className="truncate"><a href={`/app/deals/${d.id}`} className="font-mono text-slate-400 hover:underline">{d.site_code}</a> {d.name} · {d.city} · {fmtDay(day10(d.created_at))}{qisOf(d) ? ` · ${fmtNum(qisOf(d))} QIS` : ''}{d.latitude == null ? <span className="text-amber-600"> · no location</span> : ''}</li>
-                ))}
-              </ul>
-            </div>
-          )}
           <LeadStatus visits={visits} deals={deals} names={m.names} regionOf={m.regionOf} colorOf={colorOf} />
         </>
       )}
       <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
         {tab === 'time' ? 'Field team only (zonal heads, SPP team and Sneh not shown). Days out = working days with at least one visit logged. New site: "lead" = the visit created a lead, "no lead" = logged with Don\'t create a lead yet.'
-          : `By site owner. "With field visit" = created from Log visit, or the owner logged a visit within ${NEAR_M} m of the site up to 3 days after it was created. Imports left out. Click a red number to see the sites. "Scouted, no lead" = new-site visits where the person chose not to create a lead (hover for reasons).`}
+          : `By site owner. "With field visit" = created from Log visit, or the owner logged a visit within ${NEAR_M} m of the site up to 3 days after it was created. Imports left out. Click any number to see the sites behind it. "Scouted, no lead" = new-site visits where the person chose not to create a lead (click for reasons).`}
       </p>
     </div>
   )
