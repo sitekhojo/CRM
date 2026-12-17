@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Plus, Trash2, Wallet } from 'lucide-react'
 import { useDeals, applyFilters, EMPTY_FILTERS, fetchNetworkPoints, isTrackerSite } from '../lib/deals'
 import { supabase, fetchAll, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { useConfig } from '../lib/config'
+import { useConfig, REGIONS } from '../lib/config'
 import { haversine, hasLoc } from '../lib/geo'
 import { fmtINR, fmtNum, fmtDate } from '../lib/format'
 import { useSessionState } from '../lib/session'
@@ -12,6 +12,7 @@ import { isTill, monthsLabel, thisMonth } from '../lib/months'
 import { exportWorkbook } from '../lib/excel'
 import { Modal, PageLoader, useToast, Field } from './ui'
 import EditCell from './EditCell'
+import { PlusBox } from './dash/bits'
 import StageCell from './StageCell'
 import { SingleSelect } from './MultiSelect'
 import DealFilters from './DealFilters'
@@ -180,13 +181,13 @@ export default function FranchisePayments({ filters: extFilters, months, compact
 const STATUS_COLS = [['paid', 'Fully paid', 'text-emerald-700'], ['partial', 'Part paid', 'text-amber-700'], ['none', 'Nothing yet', 'text-red-600']]
 const compStatus = c => (!c.proposed ? 'noproposal' : c.received >= c.proposed ? 'paid' : c.received > 0 ? 'partial' : 'none')
 
-/** Big numbers, then FF / SD / IC and city tables. Every number opens its sites. */
+/** Big numbers, then FF / SD / IC, then zones with their cities. Every number opens its sites. */
 function PaymentSummary({ m, onOpen }) {
-  const [cityOpen, setCityOpen] = useSessionState('payments:cities', false)
+  const [zoneOpen, setZoneOpen] = useSessionState('payments:zones', {})
   const { kept, all, inMonths } = m
   const due = c => Math.max(0, c.proposed - c.received)
   const pc = c => (c.proposed ? `${Math.round((100 * c.received) / c.proposed)}%` : '·')
-  const Go = ({ rows, title, children, className = '' }) => (rows.length ? <button type="button" title="Click to see the sites" onClick={() => onOpen(title, rows)} className={`tabular-nums decoration-dotted underline-offset-4 hover:underline ${className}`}>{children}</button> : <span className="text-slate-300">·</span>)
+  const Go = ({ rows, title, children, className = '' }) => (rows.length ? <button type="button" title="Click to see the sites" onClick={e => { e.stopPropagation(); onOpen(title, rows) }} className={`tabular-nums decoration-dotted underline-offset-4 hover:underline ${className}`}>{children}</button> : <span className="text-slate-300">·</span>)
   const th = 'whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold text-slate-600', td = 'whitespace-nowrap px-3 py-1.5 text-right'
   const money = (c, rows, at, who) => <>
     <td className={td}><Go rows={rows.filter(r => at(r).proposed)} title={`Proposed · ${who}`} className="font-semibold">{short(c.proposed)}</Go></td>
@@ -202,7 +203,12 @@ function PaymentSummary({ m, onOpen }) {
     [`Collected · ${monthsLabel(inMonths)}`, short(paidNow.reduce((a, r) => a + m.paidIn(r), 0)), paidNow, 'text-sky-700', null],
     ['No proposed amount', String(m.counts.noproposal), kept.filter(r => r.status === 'noproposal'), 'text-amber-700', 'sites'],
   ]
-  const cities = [...new Set(kept.map(r => r.city))].map(c => { const rows = kept.filter(r => r.city === c); return { c, rows, t: m.tot(rows) } }).sort((a, b) => due(b.t) - due(a.t) || b.t.proposed - a.t.proposed)
+  const statuses = (rows, at, who) => STATUS_COLS.map(([st, l, cls]) => { const xs = rows.filter(r => at(r) === st); return <td key={st} className={td}><Go rows={xs} title={`${who} · ${l.toLowerCase()}`} className={cls}>{xs.length}</Go></td> })
+  const group = (rows, of) => Object.entries(rows.reduce((o, r) => { (o[of(r)] ||= []).push(r); return o }, {})).map(([name, xs]) => ({ name, rows: xs, t: m.tot(xs) }))
+  const rank = z => { const i = REGIONS.indexOf(z); return i < 0 ? 9 : i }
+  const zones = group(kept, r => r.region || 'No zone').sort((a, b) => rank(a.name) - rank(b.name))
+    .map(z => ({ ...z, cities: group(z.rows, r => r.city || 'Not set').sort((a, b) => due(b.t) - due(a.t) || b.t.proposed - a.t.proposed) }))
+  const line = x => <>{money(x.t, x.rows, r => r, x.name)}{statuses(x.rows, r => r.status, x.name)}<td className={td}><Go rows={x.rows} title={`Franchise sites · ${x.name}`}>{x.rows.length}</Go></td></>
   return (
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -213,18 +219,25 @@ function PaymentSummary({ m, onOpen }) {
           <thead><tr className="border-b border-slate-200"><th className={`${th} !text-left`}>Payment</th><th className={th}>Proposed</th><th className={th}>Received</th><th className={th}>Outstanding</th><th className={th}>%</th>{STATUS_COLS.map(([k, l]) => <th key={k} className={th}>{l}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {COMPONENTS.map(([k, , full]) => <tr key={k}><td className="px-3 py-1.5 font-semibold text-slate-800">{full}</td>{money(all.comp[k], kept, r => r.comp[k], full)}
-              {STATUS_COLS.map(([st, l, cls]) => { const rows = kept.filter(r => compStatus(r.comp[k]) === st); return <td key={st} className={td}><Go rows={rows} title={`${full} · ${l.toLowerCase()}`} className={cls}>{rows.length}</Go></td> })}</tr>)}
+              {statuses(kept, r => compStatus(r.comp[k]), full)}</tr>)}
           </tbody>
-          <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-2">Total</td>{money(all, kept, r => r, 'all payments')}{STATUS_COLS.map(([st, l, cls]) => { const rows = kept.filter(r => r.status === st); return <td key={st} className={td}><Go rows={rows} title={`All payments · ${l.toLowerCase()}`} className={cls}>{rows.length}</Go></td> })}</tr></tfoot>
+          <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-2">Total</td>{money(all, kept, r => r, 'all payments')}{statuses(kept, r => r.status, 'All payments')}</tr></tfoot>
         </table>
       </div>
-      <button type="button" aria-expanded={cityOpen} onClick={() => setCityOpen(x => !x)} className="text-xs font-semibold text-slate-600 hover:text-slate-900">{cityOpen ? '− Hide cities' : '+ By city'}</button>
-      {cityOpen && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white"><table className="min-w-full text-sm">
-          <thead><tr className="border-b border-slate-200"><th className={`${th} !text-left`}>City</th><th className={th}>Proposed</th><th className={th}>Received</th><th className={th}>Outstanding</th><th className={th}>%</th><th className={th}>Sites</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">{cities.map(x => <tr key={x.c}><td className="px-3 py-1.5 font-semibold text-slate-800">{x.c}</td>{money(x.t, x.rows, r => r, x.c)}<td className={td}><Go rows={x.rows} title={`Franchise sites · ${x.c}`}>{x.rows.length}</Go></td></tr>)}</tbody>
-        </table></div>
-      )}
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table className="min-w-full text-sm">
+          <thead><tr className="border-b border-slate-200"><th className={`${th} !text-left`}>Zone / city</th><th className={th}>Proposed</th><th className={th}>Received</th><th className={th}>Outstanding</th><th className={th}>%</th>{STATUS_COLS.map(([k, l]) => <th key={k} className={th}>{l}</th>)}<th className={th}>Sites</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {zones.map(z => (
+              <Fragment key={z.name}>
+                <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setZoneOpen(o => ({ ...o, [z.name]: !o[z.name] }))}><td className="whitespace-nowrap px-3 py-1.5 font-semibold text-slate-900"><PlusBox open={zoneOpen[z.name]} />{z.name}</td>{line(z)}</tr>
+                {zoneOpen[z.name] && z.cities.map(c => <tr key={c.name} className="bg-slate-50/70 text-[13px]"><td className="whitespace-nowrap py-1 pl-10 pr-3 text-slate-600">{c.name}</td>{line(c)}</tr>)}
+              </Fragment>
+            ))}
+          </tbody>
+          <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-2">Total</td>{line({ name: 'all zones', rows: kept, t: all })}</tr></tfoot>
+        </table>
+      </div>
     </>
   )
 }
