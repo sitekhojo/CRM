@@ -19,7 +19,7 @@ export default function PeriodTable({ s, label }) {
       <table className="min-w-full text-sm">
         <thead>
           <tr><th /><th className={head} colSpan={3}>Handover</th><th className={head} colSpan={3}>Energization</th><th className={head} colSpan={2}>Added</th></tr>
-          <tr className="border-b border-slate-200"><th className="px-4 py-1.5 text-left text-xs font-semibold text-slate-600">{s.months.length > 1 ? 'Month' : 'Week'}</th>
+          <tr className="border-b border-slate-200"><th className="px-4 py-1.5 text-left text-xs font-semibold text-slate-600">{s.multi ? 'Month' : 'Week'}</th>
             {GROUPS.map(([g]) => <Fragment key={g}>{STATES.map(([k, l], i) => <th key={k} className={`${TH} ${i === 0 ? EDGE : ''}`}>{l}</th>)}</Fragment>)}
             <th className={`${TH} ${EDGE}`}>Leads</th><th className={TH}>Deals</th></tr>
         </thead>

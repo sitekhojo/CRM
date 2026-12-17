@@ -8,7 +8,7 @@ import { useConfig } from '../lib/config'
 import { haversine, hasLoc } from '../lib/geo'
 import { fmtINR, fmtNum, fmtDate } from '../lib/format'
 import { useSessionState } from '../lib/session'
-import { monthsLabel, thisMonth } from '../lib/months'
+import { isTill, monthsLabel, thisMonth } from '../lib/months'
 import { exportWorkbook } from '../lib/excel'
 import { Modal, PageLoader, useToast, Field } from './ui'
 import EditCell from './EditCell'
@@ -94,7 +94,7 @@ export default function FranchisePayments({ filters: extFilters, months, compact
     const all = tot(applyFiltersRows(rows, filters))
     const inMonths = months?.length ? months : [thisMonth()]
     const kept = applyFiltersRows(rows, filters).filter(r => r.deal?.stage_category !== 'dropped') // dropped never counts
-    const paidIn = r => r.pays.filter(p => p.paid_on && inMonths.includes(String(p.paid_on).slice(0, 7))).reduce((a, p) => a + Number(p.amount), 0)
+    const paidIn = r => r.pays.filter(p => isTill(inMonths) || (p.paid_on && inMonths.includes(String(p.paid_on).slice(0, 7)))).reduce((a, p) => a + Number(p.amount), 0)
     const counts = Object.fromEntries(['paid', 'partial', 'none', 'noproposal'].map(k => [k, kept.filter(r => r.status === k).length]))
     const stageCounts = {}
     for (const r of kept) stageCounts[r.stage] = (stageCounts[r.stage] || 0) + 1

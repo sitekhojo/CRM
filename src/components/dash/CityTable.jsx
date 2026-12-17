@@ -1,6 +1,5 @@
 import { Fragment, useState } from 'react'
 import { fmtNum } from '../../lib/format'
-import { monthName } from '../../lib/months'
 import { useSessionState } from '../../lib/session'
 import { PIPE_STAGES, TYPE_ORDER, sumQis } from '../../lib/summary'
 import { EDGE, Num, PlusBox, Section, Switch, TD, TH, TONE, useDash } from './bits'
@@ -22,7 +21,8 @@ const onlyType = (r, t) => {
 /** The long picture: one row per city with target, handovers, energizations and the pipeline side by side. */
 export default function CityTable({ s, label }) {
   const { unit } = useDash()
-  const multi = s.months.length > 1
+  const multi = s.multi
+  const cols = s.timeline // one per month when several are shown
   const [layout, setLayout] = useSessionState('dash:cityLayout', 'total')
   const [stages, setStages] = useSessionState('dash:stages', false)
   const [open, setOpen] = useState({})
@@ -35,12 +35,12 @@ export default function CityTable({ s, label }) {
   const inStage = (recs, keys) => recs.filter(r => keys.includes(keyOf[r.deal.stage_id]))
 
   const activity = (r, h, who) => byMonth
-    ? s.months.map((m, i) => {
-      const at = k => r[h][k].filter(x => x.day.slice(0, 7) === m)
+    ? cols.map((m, i) => {
+      const at = k => r[h][k].filter(x => (m.before ? x.day < cols[1].from : x.day >= m.from && x.day <= m.to))
       const any = STATES.some(([k]) => at(k).length)
       return (
-        <td key={h + m} className={`${TD} ${i === 0 ? EDGE : ''}`}>
-          {any ? <span className="inline-flex gap-1.5">{STATES.map(([k, l]) => at(k).length > 0 && <Num key={k} recs={at(k)} title={`${WHAT[h]} ${l.toLowerCase()} · ${who} · ${monthName(m)}`} className={TONE[k]} />)}</span> : <span className="text-slate-300">·</span>}
+        <td key={h + m.key} className={`${TD} ${i === 0 ? EDGE : ''}`}>
+          {any ? <span className="inline-flex gap-1.5">{STATES.map(([k, l]) => at(k).length > 0 && <Num key={k} recs={at(k)} title={`${WHAT[h]} ${l.toLowerCase()} · ${who} · ${m.label}`} className={TONE[k]} />)}</span> : <span className="text-slate-300">·</span>}
         </td>
       )
     })
@@ -65,7 +65,7 @@ export default function CityTable({ s, label }) {
       <td className={TD}><Num recs={r.hold} title={`On hold · ${who}`} className="text-amber-700" /></td>
     </>
   )
-  const actCols = byMonth ? s.months.length : 3
+  const actCols = byMonth ? cols.length : 3
   const width = 1 + (target ? 5 : 1) + actCols * 2 + 3 + (stages ? PIPE_STAGES.length : 0)
   const head = 'px-2 pt-2 text-center text-xs font-bold text-navy-900'
 
@@ -107,7 +107,7 @@ export default function CityTable({ s, label }) {
               {target && <th className={`${TH} ${EDGE}`}>Target</th>}
               <th className={`${TH} ${target ? '' : EDGE}`}>Energized</th>
               {target && <><th className={TH}>%</th><th className={TH}>Short</th><th className={TH} title="Short, minus handed over and open pipeline">To find</th></>}
-              {['ho', 'en'].flatMap(h => byMonth ? s.months.map((m, i) => <th key={h + m} className={`${TH} ${i === 0 ? EDGE : ''}`}>{monthName(m)}</th>) : STATES.map(([k, l], i) => <th key={h + k} className={`${TH} ${i === 0 ? EDGE : ''}`}>{l}</th>))}
+              {['ho', 'en'].flatMap(h => byMonth ? cols.map((m, i) => <th key={h + m.key} className={`${TH} ${i === 0 ? EDGE : ''}`}>{m.label}</th>) : STATES.map(([k, l], i) => <th key={h + k} className={`${TH} ${i === 0 ? EDGE : ''}`}>{l}</th>))}
               <th className={`${TH} ${EDGE}`}><button type="button" aria-expanded={stages} onClick={() => setStages(x => !x)} title={stages ? 'Hide the stages' : 'Show the pipeline by stage'} className="inline-flex items-center hover:text-slate-900"><PlusBox open={stages} />Pipeline</button></th>
               {stages && PIPE_STAGES.map(([l]) => <th key={l} className={`${TH} bg-slate-50`}>{l}</th>)}
               <th className={TH} title="Handed over, not yet energized">HO, not live</th><th className={TH}>On hold</th>

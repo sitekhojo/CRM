@@ -3,7 +3,7 @@
 import { applyFilters, EMPTY_FILTERS, addedDay, isBulkImport, isHandedOver, isTrackerSite } from './deals'
 import { energizationEvents } from './energized'
 import { REGIONS } from './config'
-import { isoDay, lastDay, monthName, thisMonth } from './months'
+import { isoDay, isTill, lastDay, monthName, monthsTillNow, thisMonth } from './months'
 
 /** FY26-27 exit targets (QIS) by city, from the Zo_and_targets sheet (total 3,034). Used on the Dashboard only. */
 export const FY_TARGETS = {
@@ -28,11 +28,13 @@ export const sumQis = recs => recs.reduce((a, r) => a + r.qis, 0)
 export const countSites = recs => new Set(recs.map(r => r.site)).size
 export const valueOf = (recs, unit) => (unit === 'sites' ? countSites(recs) : sumQis(recs))
 
-export function buildSummary({ deals, network, stages, cities, team, filters, months, today = isoDay(new Date()) }) {
+export function buildSummary({ deals, network, stages, cities, team, filters, months: chosen, today = isoDay(new Date()) }) {
   const cur = today.slice(0, 7)
   const keyOf = Object.fromEntries(stages.map(s => [s.id, s.key]))
   const regionOf = Object.fromEntries(cities.map(c => [c.name, c.region]))
-  const inM = d => !!d && months.includes(d.slice(0, 7))
+  const till = isTill(chosen), months = till ? monthsTillNow(cur) : chosen
+  const start = months[0] + '-01'
+  const inM = d => !!d && (till ? d <= today : months.includes(d.slice(0, 7)))
   const rec = (d, day) => ({ site: 'd' + d.id, deal: d, city: d.city || 'Not set', type: d.site_type || 'Not set', qis: qisOf(d), day: day || '' })
 
   const picked = applyFilters(deals, { ...EMPTY_FILTERS, ...filters })
@@ -88,13 +90,14 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
   const period = within(r => inM(r.day))
 
   // Rows of the period table: one per month, or the weeks of a single month
-  const spans = months.length > 1
-    ? months.map(m => ({ key: m, label: monthName(m), from: m + '-01', to: lastDay(m), now: m === cur }))
+  const spans = till || months.length > 1
+    ? [...(till ? [{ key: 'before', label: `Before ${monthName(months[0])}`, from: '0000', to: start, before: true }] : []), ...months.map(m => ({ key: m, label: monthName(m), from: m + '-01', to: lastDay(m), now: m === cur }))]
     : [[1, 7], [8, 14], [15, 21], [22, +lastDay(months[0]).slice(8)]].map(([a, b], i) => {
       const from = `${months[0]}-${String(a).padStart(2, '0')}`, to = `${months[0]}-${String(b).padStart(2, '0')}`
       return { key: from, label: `W${i + 1} · ${a}–${b} ${monthName(months[0], { month: 'short' })}`, from, to, now: today >= from && today <= to }
     })
-  const timeline = spans.map(s => ({ ...s, ...within(r => r.day >= s.from && r.day <= s.to) }))
+  const timeline = spans.map(s => ({ ...s, ...within(r => inM(r.day) && (s.before ? r.day < start : r.day >= s.from && r.day <= s.to)) }))
+    .filter(s => !s.before || [s.leads, s.deals, ...Object.values(s.ho), ...Object.values(s.en)].some(v => v.length))
 
   // ---- City rows
   const targetsOn = !bySite && !filters.siteType?.length
@@ -131,7 +134,7 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
   }).filter(s => s.recs.length)
 
   return {
-    today, cur, months, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, ageStages,
+    today, cur, months, till, multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, ageStages,
     short: Math.max(0, target - sumQis(energized)),
     team: teamRows({ team, regionOf, filters, months, cur, rec, inM, acq: alive.filter(d => ['Franchise', 'Private'].includes(d.site_type)), hoDay, dropped: dropped.filter(r => ['Franchise', 'Private'].includes(r.type)) }),
   }

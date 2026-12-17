@@ -6,7 +6,7 @@ import { monthChoices, monthName, monthsLabel, thisMonth, fyStartOf } from '../l
  * The one period control: tick any months, past or upcoming.
  * allTime = nothing ticked means "All time"; otherwise at least one month always stays ticked.
  */
-export default function MonthPicker({ value, onChange, allTime = false }) {
+export default function MonthPicker({ value, onChange, allTime = false, emptyLabel }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
   useEffect(() => {
@@ -27,7 +27,7 @@ export default function MonthPicker({ value, onChange, allTime = false }) {
   return (
     <div className="relative" ref={box}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className="input flex w-auto min-w-[170px] items-center justify-between gap-2 text-left font-semibold">
-        <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-slate-400" />{monthsLabel(value)}</span><ChevronDown className="h-4 w-4 text-slate-400" />
+        <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-slate-400" />{!value.length && emptyLabel ? emptyLabel : monthsLabel(value)}</span><ChevronDown className="h-4 w-4 text-slate-400" />
       </button>
       {open && (
         <div className="absolute left-0 z-[700] mt-1 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">

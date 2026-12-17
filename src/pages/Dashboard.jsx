@@ -7,7 +7,7 @@ import { useDeals, EMPTY_FILTERS, fetchNetworkPoints } from '../lib/deals'
 import { useConfig } from '../lib/config'
 import { useSessionState } from '../lib/session'
 import { buildSummary, countSites, sumQis, PIPE_STAGES } from '../lib/summary'
-import { monthsLabel, thisMonth } from '../lib/months'
+import { isTill, monthsLabel, thisMonth, TILL } from '../lib/months'
 import { exportWorkbook, DEAL_COLUMNS } from '../lib/excel'
 import { fmtDate, fmtNum, INTENTS, SITE_FORMATS } from '../lib/format'
 import DealFilters from '../components/DealFilters'
@@ -40,11 +40,11 @@ export default function Dashboard() {
     [deals, ready, network, stages, cities, team, filters, months])
   if (loading || !s) return <PageLoader />
 
-  const label = monthsLabel(months), multi = months.length > 1
+  const label = monthsLabel(months), till = isTill(months), multi = s.multi
   const { period: p } = s
   const open = (title, recs) => setList({ title, recs })
   // Dates missed before the months shown still need action, so they're one click away when this month is ticked
-  const earlier = k => (months.includes(s.cur) ? s[k].missed.filter(r => r.day < months[0]) : [])
+  const earlier = k => (!till && months.includes(s.cur) ? s[k].missed.filter(r => r.day < months[0]) : [])
   const extra = k => {
     const old = earlier(k), none = s[k].nodate
     return (old.length > 0 || none.length > 0) && <>{old.length > 0 && <span className="mr-3"><Num recs={old} title={`Expected ${k === 'ho' ? 'handover' : 'energization'} date missed before ${monthsLabel([months[0]])}`} className="font-semibold text-red-600" /> missed earlier</span>}
@@ -64,7 +64,10 @@ export default function Dashboard() {
             try { await exportDashboard(s, filters, label); toast('Excel downloaded') } catch (e) { toast(errMsg(e), 'error') } finally { setExporting(false) }
           }}><Download className="h-4 w-4" />{exporting ? 'Preparing…' : 'Excel'}</button>}
         </div>
-        <DealFilters prefix={<MonthPicker value={months} onChange={setMonths} />} value={filters} onChange={setFilters} show={['region', 'city', 'owner', 'type', 'stage', 'siteType', 'format']} />
+        <DealFilters prefix={<>
+          <button type="button" aria-pressed={till} onClick={() => setMonths(till ? [thisMonth()] : TILL)} title="Everything up to today" className={`input w-auto whitespace-nowrap font-semibold ${till ? '!border-navy-900 !bg-navy-900 !text-white' : ''}`}>Till today</button>
+          <MonthPicker value={till ? [] : months} onChange={setMonths} emptyLabel="Pick months" />
+        </>} value={filters} onChange={setFilters} show={['region', 'city', 'owner', 'type', 'stage', 'siteType', 'format']} />
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Tile label="Energized till today" recs={s.energized} tone="text-emerald-700" sub={s.target && unit === 'qis' ? `${Math.round((100 * live) / s.target)}% of ${fmtNum(s.target)} FY target` : null} />
@@ -154,7 +157,7 @@ async function exportDashboard(s, filters, label) {
       ['Leads / deals', filters.recordType || 'All'], ['Stages', list((filters.stage || []).map(id => stageName[String(id)] || id))], ['Open / closed', filters.format || 'All'], ['Unit', 'QIS, rounded up'], ['Downloaded at', new Date().toLocaleString('en-IN')]].map(([k, v]) => ({ k, v })) },
     { name: 'City summary', columns: [['city', 'City'], ['target', 'FY target'], ['live', 'Energized'], ['short', 'Short'], ['find', 'To find'], ...flowCols, ['open', 'Open pipeline'], ...PIPE_STAGES.map(([l]) => [l, l]), ['awaiting', 'Handed over, not live'], ['hold', 'On hold']],
       rows: s.cityRows.map(r => ({ city: r.city, target: s.targetsOn ? r.target : '', live: up(r.live), short: s.targetsOn ? r.short : '', find: s.targetsOn ? Math.ceil(r.toFind - 1e-6) : '', ...flows(r), open: up(r.open), ...Object.fromEntries(PIPE_STAGES.map(([l, k]) => [l, up(inStage(r.open, k))])), awaiting: up(r.awaiting), hold: up(r.hold) })) },
-    { name: s.months.length > 1 ? 'Month by month' : 'Week by week', columns: [['label', 'Period'], ...flowCols, ['leads', 'Leads added'], ['deals', 'Deals added']], rows: s.timeline.map(r => ({ label: r.label, ...flows(r), leads: up(r.leads), deals: up(r.deals) })) },
+    { name: s.multi ? 'Month by month' : 'Week by week', columns: [['label', 'Period'], ...flowCols, ['leads', 'Leads added'], ['deals', 'Deals added']], rows: s.timeline.map(r => ({ label: r.label, ...flows(r), leads: up(r.leads), deals: up(r.deals) })) },
     { name: 'Team', columns: [['base', 'Team'], ['person', 'Person'], ['n', 'People'], ['added', 'Added'], ['ho', 'Handed over'], ['en', 'Energized'], ['dropped', 'Dropped']],
       rows: s.team.teams.flatMap(t => [{ base: t.base, n: Math.round(t.n * 10) / 10, added: up(t.added), ho: up(t.ho), en: up(t.en), dropped: up(t.dropped) }, ...t.people.map(x => ({ base: t.base, person: x.name, added: up(x.added), ho: up(x.ho), en: up(x.en), dropped: up(x.dropped) }))]) },
     sheet('Handed over', s.period.ho.done), sheet('HO pending', s.period.ho.pending), sheet('HO missed', s.period.ho.missed), sheet('No HO date', s.ho.nodate),
