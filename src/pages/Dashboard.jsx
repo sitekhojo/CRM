@@ -15,10 +15,10 @@ import MonthPicker from '../components/MonthPicker'
 import FranchisePayments from '../components/FranchisePayments'
 import { PlanTable, TypeSplit, SiteTypeChip } from '../components/Forecast'
 import { PageLoader, Modal, useToast } from '../components/ui'
-import { DashCtx, Num, PlusBox, Section, Switch, Tile } from '../components/dash/bits'
+import { DashCtx, Num, Section, Switch, Tile } from '../components/dash/bits'
 import { TargetTable, MonthsTable, PipelineTables } from '../components/dash/CeoTables'
-import PeriodTable from '../components/dash/PeriodTable'
-import AgeingTable from '../components/dash/AgeingTable'
+import PeriodSection from '../components/dash/PeriodSection'
+import CreatedTable from '../components/dash/CreatedTable'
 import TeamTable from '../components/dash/TeamTable'
 
 /** One page, one picture: tiles, then months, cities, ageing, money and team. Every number opens its sites. */
@@ -31,25 +31,16 @@ export default function Dashboard() {
   const [filters, setFilters] = useSessionState('dash:filters', EMPTY_FILTERS)
   const [months, setMonths] = useSessionState('dash:months', () => [thisMonth()])
   const [unit, setUnit] = useSessionState('dash:unit', 'qis')
-  const [weeks, setWeeks] = useSessionState('dash:weeks', false)
   const [list, setList] = useState(null) // { title, recs }
   const [exporting, setExporting] = useState(false)
   useEffect(() => { fetchNetworkPoints().then(setNetwork).catch(() => setNetwork([])) }, [])
 
-  const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters, months }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])) } : null),
+  const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters, months }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])), stageName: Object.fromEntries(stages.map(x => [String(x.id), x.name])) } : null),
     [deals, ready, network, stages, cities, team, filters, months])
   if (loading || !s) return <PageLoader />
 
-  const label = monthsLabel(months), till = isTill(months), multi = s.multi
-  const { period: p } = s
+  const label = monthsLabel(months), till = isTill(months)
   const open = (title, recs) => setList({ title, recs })
-  // Dates missed before the months shown still need action, so they're one click away when this month is ticked
-  const earlier = k => (!till && months.includes(s.cur) ? s[k].missed.filter(r => r.day < months[0]) : [])
-  const extra = k => {
-    const old = earlier(k), none = s[k].nodate
-    return (old.length > 0 || none.length > 0) && <>{old.length > 0 && <span className="mr-3"><Num recs={old} title={`Expected ${k === 'ho' ? 'handover' : 'energization'} date missed before ${monthsLabel([months[0]])}`} className="font-semibold text-red-600" /> missed earlier</span>}
-      {none.length > 0 && <span><Num recs={none} title={`No expected ${k === 'ho' ? 'handover' : 'energization'} date`} className="font-semibold text-slate-700" /> with no date</span>}</>
-  }
   const live = sumQis(s.energized)
 
   return (
@@ -76,32 +67,12 @@ export default function Dashboard() {
           <Tile label="Open pipeline" recs={s.open} sub={s.target > 0 && unit === 'qis' && s.hold.length > 0 ? <><Num recs={s.hold} title="On hold" className="font-semibold text-amber-700" /> more on hold</> : null} />
         </div>
 
-        {multi ? (
-          <Section title="Month by month" note={<><span className="mr-4">Handover: {extra('ho') || 'all dated'}</span><span>Energization: {extra('en') || 'all dated'}</span></>}><PeriodTable s={s} label={label} /></Section>
-        ) : (
-          <Section title={label} right={<button type="button" aria-expanded={weeks} onClick={() => setWeeks(x => !x)} className="flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900"><PlusBox open={weeks} />Week by week</button>}>
-            <div className="grid gap-px bg-slate-100 md:grid-cols-2">
-              {[['ho', 'Handover', 'Handed over', 'Pending HO'], ['en', 'Energization', 'Energized', 'Pending']].map(([k, title, done, pend]) => (
-                <div key={k} className="bg-white px-4 py-3">
-                  <p className="text-xs font-bold text-navy-900">{title}</p>
-                  <div className="mt-1 grid grid-cols-3 gap-3">
-                    {[['done', done, 'text-emerald-700'], ['pending', pend, 'text-sky-700'], ['missed', 'Missed deadline', 'text-red-600']].map(([st, l, tone]) => (
-                      <div key={st}><p className={`text-2xl font-extrabold ${tone}`}><Num recs={p[k][st]} title={`${title} · ${l.toLowerCase()} · ${label}`} zero="0" /></p><p className="text-xs text-slate-500">{l}</p></div>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-500">{extra(k)}</p>
-                </div>
-              ))}
-            </div>
-            {weeks && <div className="border-t border-slate-100"><PeriodTable s={s} label={label} /></div>}
-          </Section>
-        )}
-
+        <PeriodSection s={s} label={label} till={till} months={months} />
         <TargetTable s={s} />
         <MonthsTable s={s} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
-        <AgeingTable s={s} />
+        <CreatedTable s={s} />
         <Section title="Franchise payments" right={<Link to="/app/acquisition?tab=payments" className="text-xs font-semibold text-brand-700 hover:underline">Open in Acquisition Desk</Link>}>
           <div className="p-4"><FranchisePayments filters={filters} months={months} compact /></div>
         </Section>
@@ -148,7 +119,7 @@ function SitesModal({ list, onClose, deals, reload }) {
 async function exportDashboard(s, filters, label) {
   const up = recs => Math.ceil(sumQis(recs) - 1e-6)
   const list = xs => (xs?.length ? xs.join(', ') : 'All')
-  const stageName = Object.fromEntries(s.ageStages.map(x => [String(x.id), x.name]))
+  const stageName = s.stageName
   const flows = r => ({ ho_done: up(r.ho.done), ho_pend: up(r.ho.pending), ho_miss: up(r.ho.missed), en_done: up(r.en.done), en_pend: up(r.en.pending), en_miss: up(r.en.missed) })
   const flowCols = [['ho_done', 'Handover done'], ['ho_pend', 'Handover pending'], ['ho_miss', 'Handover missed'], ['en_done', 'Energization done'], ['en_pend', 'Energization pending'], ['en_miss', 'Energization missed']]
   const inStage = (recs, keys) => recs.filter(r => keys.includes(s.stageKey[r.deal.stage_id]))

@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import { fmtNum } from '../../lib/format'
-import { valueOf } from '../../lib/summary'
+import { onlyTypes, valueOf } from '../../lib/summary'
+import { useSessionState } from '../../lib/session'
 
 /** { unit: 'qis' | 'sites', open(title, recs) } */
 export const DashCtx = createContext(null)
@@ -37,6 +38,28 @@ export function Switch({ value, onChange, options }) {
       {options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`whitespace-nowrap rounded-md px-2.5 py-1 ${value === k ? 'bg-navy-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{l}</button>)}
     </span>
   )
+}
+
+/**
+ * Site type ticks for one section. Returns [summary for the ticked types, the ticks].
+ * Only offers the types the filter at the top of the page lets through.
+ */
+export function useTypeTicks(s, key, offer = s.siteTypes) {
+  const [saved, setSaved] = useSessionState(`dash:types:${key}`, offer)
+  const types = offer.filter(t => saved.includes(t))
+  const on = types.length ? types : offer
+  const all = on.length === offer.length
+  const toggle = t => { const next = on.includes(t) ? on.filter(x => x !== t) : [...on, t]; if (next.length) setSaved(next) }
+  const ticks = offer.length > 1 && (
+    <span className="flex flex-wrap gap-1">
+      {offer.map(t => (
+        <label key={t} className={`flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1 text-xs font-semibold ${on.includes(t) ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+          <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-500" checked={on.includes(t)} onChange={() => toggle(t)} />{t}
+        </label>
+      ))}
+    </span>
+  )
+  return [all ? s : onlyTypes(s, on), ticks || null, on]
 }
 
 export const TH = 'whitespace-nowrap px-2 py-1.5 text-right text-xs font-semibold text-slate-600'

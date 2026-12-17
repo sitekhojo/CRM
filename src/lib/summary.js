@@ -92,10 +92,7 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
   // Rows of the period table: one per month, or the weeks of a single month
   const spans = till || months.length > 1
     ? [...(till ? [{ key: 'before', label: `Before ${monthName(months[0])}`, from: '0000', to: start, before: true }] : []), ...months.map(m => ({ key: m, label: monthName(m), from: m + '-01', to: lastDay(m), now: m === cur }))]
-    : [[1, 7], [8, 14], [15, 21], [22, +lastDay(months[0]).slice(8)]].map(([a, b], i) => {
-      const from = `${months[0]}-${String(a).padStart(2, '0')}`, to = `${months[0]}-${String(b).padStart(2, '0')}`
-      return { key: from, label: `W${i + 1} · ${a}–${b} ${monthName(months[0], { month: 'short' })}`, from, to, now: today >= from && today <= to }
-    })
+    : weeksOf(months[0]).map(w => ({ ...w, now: today >= w.from && today <= w.to }))
   const timeline = spans.map(s => ({ ...s, ...within(r => inM(r.day) && (s.before ? r.day < start : r.day >= s.from && r.day <= s.to)) }))
     .filter(s => !s.before || [s.leads, s.deals, ...Object.values(s.ho), ...Object.values(s.en)].some(v => v.length))
 
@@ -125,21 +122,28 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
 
   const target = targetsOn ? Object.entries(FY_TARGETS).filter(([c]) => shownCity(c)).reduce((a, [, n]) => a + n, 0) : 0
 
-  // ---- Ageing: days in the current stage, for every open site
-  const ageStages = stages.filter(s => s.is_active && ['active', 'approved', 'hold'].includes(s.category)).map(s => {
-    const recs = [...open, ...awaiting, ...hold].filter(r => r.deal.stage_id === s.id)
-    const days = r => Math.max(0, Math.floor(Number(r.deal.days_in_stage) || 0))
-    return { id: s.id, name: s.name, color: s.color, recs, avg: recs.length ? Math.round(recs.reduce((a, r) => a + days(r), 0) / recs.length) : 0,
-      cells: AGE_BUCKETS.map(([, lo, hi]) => recs.filter(r => days(r) >= lo && days(r) <= hi)) }
-  }).filter(s => s.recs.length)
+  // Everything added by hand, by the day it was added, dropped ones included (they are shown apart and never counted)
+  const inflow = rows.filter(d => !isBulkImport(d)).map(d => rec(d, addedDay(d)))
 
   return {
-    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, ageStages,
+    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, inflow,
+    siteTypes: filters.siteType?.length ? TYPE_ORDER.filter(t => filters.siteType.includes(t)) : TYPE_ORDER,
     short: Math.max(0, target - sumQis(energized)),
     team: teamRows({ team, regionOf, filters, months, cur, rec, inM, acq: alive.filter(d => ['Franchise', 'Private'].includes(d.site_type)), hoDay, dropped: dropped.filter(r => ['Franchise', 'Private'].includes(r.type)) }),
   }
 }
-export const AGE_BUCKETS = [['0–7 days', 0, 7], ['8–15', 8, 15], ['16–30', 16, 30], ['31–60', 31, 60], ['61+', 61, Infinity]]
+
+/** The same summary with every list cut down to some site types. City targets aren't set by site type, so they switch off. */
+export function onlyTypes(s, types) {
+  const cut = v => Array.isArray(v) ? (v[0]?.site !== undefined ? v.filter(r => types.includes(r.type)) : v.map(cut))
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cut(x)])) : v
+  return { ...cut(s), targetsOn: false }
+}
+
+/** Weeks of a month as used across the app: 1–7, 8–14, 15–21, 22–end. */
+export const weeksOf = m => [[1, 7], [8, 14], [15, 21], [22, +lastDay(m).slice(8)]].map(([a, b], i) => ({
+  key: `${m}-${a}`, label: `W${i + 1} · ${a}–${b} ${monthName(m, { month: 'short' })}`, from: `${m}-${String(a).padStart(2, '0')}`, to: `${m}-${String(b).padStart(2, '0')}`,
+}))
 
 /**
  * Acquisition team (Franchise + Private). City team rows count sites by the site's city; people count the sites they own.

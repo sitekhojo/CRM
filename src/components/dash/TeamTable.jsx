@@ -1,19 +1,20 @@
 import { Fragment, useState } from 'react'
 import { valueOf } from '../../lib/summary'
-import { EDGE, Num, PlusBox, Section, TD, TH, useDash } from './bits'
+import { EDGE, Num, PlusBox, Section, TD, TH, useDash, useTypeTicks } from './bits'
 
 const COLS = [['added', 'Added', 'text-slate-900'], ['ho', 'Handed over', 'font-bold text-emerald-700'], ['en', 'Energized', 'text-emerald-700'], ['dropped', 'Dropped', 'text-slate-500']]
 const people = n => (Math.round(n * 10) / 10).toString()
 
 /** Acquisition team by city; click a city for its people. */
-export default function TeamTable({ s, label }) {
+export default function TeamTable({ s: page, label }) {
+  const [s, ticks] = useTypeTicks(page, 'team', page.siteTypes.filter(t => t !== 'SPP'))
   const { unit } = useDash()
   const [open, setOpen] = useState({})
   const { teams, total, monthsElapsed } = s.team
   const per = (recs, n) => (n ? (valueOf(recs, unit) / n / monthsElapsed).toFixed(1) : '·')
   const cells = (r, who) => COLS.map(([k, l, c], i) => <td key={k} className={`${TD} ${i === 0 ? EDGE : ''}`}><Num recs={r[k]} title={`${l} · ${who} · ${label}`} className={c} /></td>)
   return (
-    <Section title="Team productivity" note={`Franchise + Private · ${label}`}>
+    <Section title="Team productivity" note={`Acquisition team · ${label}`} right={ticks}>
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead><tr className="border-b border-slate-200"><th className="px-4 py-1.5 text-left text-xs font-semibold text-slate-600">Team</th><th className={TH} title="Zonal heads are split equally over the cities they cover">People</th>

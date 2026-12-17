@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import { fmtNum } from '../../lib/format'
 import { addMonths, monthName } from '../../lib/months'
 import { countSites, sumQis, TYPE_ORDER } from '../../lib/summary'
-import { DashCtx, Num, PlusBox, Section, TD, TH, useDash } from './bits'
+import { DashCtx, Num, PlusBox, Section, TD, TH, useDash, useTypeTicks } from './bits'
 
 const CITY = 'whitespace-nowrap px-3 py-1.5 text-left font-semibold text-slate-900'
 const HEAD = 'px-3 py-2 text-left text-xs font-semibold text-slate-600'
@@ -10,14 +10,15 @@ const dot = <span className="text-slate-300">·</span>
 
 // ---------- 1. FY target
 /** Where each city stands against its FY target, and what covers the pending part. Always in QIS: targets are in QIS. */
-export function TargetTable({ s }) {
+export function TargetTable({ s: page }) {
+  const [s, ticks] = useTypeTicks(page, 'target')
   const ctx = useDash()
   const [plan, setPlan] = useState(false)
   const [met, setMet] = useState(false)
-  if (!s.targetsOn) return null
-  const rows = s.cityRows.filter(r => r.target).sort((a, b) => b.target - a.target)
-  const pending = rows.filter(r => r.short > 0), done = rows.filter(r => !r.short)
-  const noTarget = s.cityRows.filter(r => !r.target && (r.live.length || r.open.length || r.awaiting.length || r.hold.length))
+  const T = s.targetsOn // off when a site type, owner, stage or lead/deal is picked: targets aren't split that way
+  const rows = T ? s.cityRows.filter(r => r.target).sort((a, b) => b.target - a.target) : s.cityRows.filter(r => r.live.length || r.open.length || r.awaiting.length || r.hold.length).sort((a, b) => sumQis(b.live) - sumQis(a.live))
+  const pending = T ? rows.filter(r => r.short > 0) : rows, done = T ? rows.filter(r => !r.short) : []
+  const noTarget = !T ? [] : s.cityRows.filter(r => !r.target && (r.live.length || r.open.length || r.awaiting.length || r.hold.length))
   const others = [...done, ...noTarget]
   const add = xs => ({ target: xs.reduce((a, r) => a + r.target, 0), short: xs.reduce((a, r) => a + r.short, 0), toFind: xs.reduce((a, r) => a + r.toFind, 0), ...Object.fromEntries(['live', 'awaiting', 'hold', 'open'].map(k => [k, xs.flatMap(r => r[k])])) })
   const end = `${+s.fyStart.slice(0, 4) + 1}-03`
@@ -31,25 +32,25 @@ export function TargetTable({ s }) {
     return <span className="inline-flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full ${p >= 100 ? 'bg-emerald-500' : p >= 75 ? 'bg-sky-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, p)}%` }} /></span><span className="w-10">{p}%</span></span>
   }
   const cells = (r, who) => <>
-    <td className={TD}>{r.target ? fmtNum(r.target) : dot}</td>
+    {T && <td className={TD}>{r.target ? fmtNum(r.target) : dot}</td>}
     <td className={`${TD} font-semibold`}><Num recs={r.live} title={`Energized · ${who}`} /></td>
-    <td className={TD}><Pct r={r} /></td>
-    <td className={`${TD} bg-amber-50/60 font-bold text-amber-800`}>{r.short ? fmtNum(r.short) : <span className="text-xs font-semibold text-emerald-700">{r.target ? 'Met' : ''}</span>}</td>
+    {T && <><td className={TD}><Pct r={r} /></td>
+    <td className={`${TD} bg-amber-50/60 font-bold text-amber-800`}>{r.short ? fmtNum(r.short) : <span className="text-xs font-semibold text-emerald-700">{r.target ? 'Met' : ''}</span>}</td></>}
     <td className={TD}><Num recs={r.awaiting} title={`Handed over, not yet energized · ${who}`} /></td>
     <td className={TD}><Num recs={r.open} title={`Open pipeline · ${who}`} /></td>
     {plan && [...planCols, null].map(m => <td key={m || 'none'} className={`${TD} bg-sky-50/60 text-sky-900`}><Num recs={inPlan(r, m)} title={`Expected energization ${m ? monthName(m) : 'not in this plan'} · ${who}`} /></td>)}
     <td className={`${TD} text-amber-800`}><Num recs={r.hold} title={`On hold · ${who}`} /></td>
-    <td className={`${TD} bg-rose-50/60 font-bold text-rose-700`}>{r.toFind ? fmtNum(r.toFind) : dot}</td>
+    {T && <td className={`${TD} bg-rose-50/60 font-bold text-rose-700`}>{r.toFind ? fmtNum(r.toFind) : dot}</td>}
   </>
   return (
     <DashCtx.Provider value={{ ...ctx, unit: 'qis' }}>
-      <Section title="FY26-27 target by city" note="QIS">
+      <Section title={T ? 'FY26-27 target by city' : 'Network by city'} note={T ? 'QIS' : 'QIS · targets are set per city only, so they show with all site types ticked and no owner or stage filter'} right={ticks}>
         <div className="overflow-x-auto"><table className="min-w-full text-sm">
           <thead><tr className="border-b border-slate-200 bg-slate-50">
-            <th className={HEAD}>City</th><th className={TH}>FY target</th><th className={TH}>Energized</th><th className={TH}>% achieved</th><th className={`${TH} bg-amber-50`}>Pending</th><th className={TH}>Handed over</th>
+            <th className={HEAD}>City</th>{T && <th className={TH}>FY target</th>}<th className={TH}>Energized</th>{T && <><th className={TH}>% achieved</th><th className={`${TH} bg-amber-50`}>Pending</th></>}<th className={TH}>Handed over</th>
             <th className={TH}><button type="button" aria-expanded={plan} title="Month-wise energization plan" onClick={() => setPlan(x => !x)} className="inline-flex items-center hover:text-slate-900"><PlusBox open={plan} />Pipeline</button></th>
             {plan && [...planCols, null].map(m => <th key={m || 'none'} className={`${TH} bg-sky-50 text-sky-800`}>{m ? monthName(m) : 'No date'}</th>)}
-            <th className={TH}>On hold</th><th className={`${TH} bg-rose-50`}>Still to find</th>
+            <th className={TH}>On hold</th>{T && <th className={`${TH} bg-rose-50`}>Still to find</th>}
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
             {pending.map(r => <tr key={r.city} className="hover:bg-slate-50"><td className={CITY}>{r.city}</td>{cells(r, r.city)}</tr>)}
@@ -58,7 +59,7 @@ export function TargetTable({ s }) {
           </tbody>
           <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-2 text-left">Total</td>{cells(add([...rows, ...noTarget]), 'all cities')}</tr></tfoot>
         </table></div>
-        <p className="px-4 py-2 text-xs text-slate-500">Pending = target − energized. Still to find = pending − handed over − pipeline. Totals add up city by city.</p>
+        {T && <p className="px-4 py-2 text-xs text-slate-500">Pending = target − energized. Still to find = pending − handed over − pipeline. Totals add up city by city.</p>}
       </Section>
     </DashCtx.Provider>
   )
@@ -66,7 +67,8 @@ export function TargetTable({ s }) {
 
 // ---------- 2. Handovers and energizations by city and month, side by side
 const KINDS = [['ho', 'Handovers'], ['en', 'Energizations']]
-export function MonthsTable({ s }) {
+export function MonthsTable({ s: page }) {
+  const [s, ticks] = useTypeTicks(page, 'months')
   const [open, setOpen] = useState({})
   // One month picked: show it with 3 months either side, so there is a trend. Several picked: show those.
   const cols = s.multi ? s.months : [-3, -2, -1, 0, 1, 2, 3].map(k => addMonths(s.months[0], k))
@@ -93,7 +95,7 @@ export function MonthsTable({ s }) {
     </Fragment>
   ))
   return (
-    <Section title="Handovers and energizations by city" note={<><b className="text-slate-900">Black</b> = done · <b className="text-sky-700">blue</b> = still expected</>}>
+    <Section title="Handovers and energizations by city" note={<><b className="text-slate-900">Black</b> = done · <b className="text-sky-700">blue</b> = still expected</>} right={ticks}>
       <div className="overflow-x-auto"><table className="min-w-full text-sm">
         <thead>
           <tr className="bg-slate-50"><th />{KINDS.map(([k, l]) => <th key={k} colSpan={cols.length} className="border-l-2 border-slate-300 px-2 py-1.5 text-center text-sm font-bold text-navy-900">{l}</th>)}</tr>
@@ -119,7 +121,8 @@ const ACQ = [['Scouted', ['scouting', 'scouted']], ['Feasibility', ['deployment_
 const SPP = [['Scouted', ['scouting', 'scouted']], ['CPT appr.', ['cpt_approved']], ['PESO appl.', ['peso_applied']], ['PESO appr.', ['peso_approved']], ['HO done', ['ho_done']], ['Hold', ['hold']]]
 const isIocl = r => r.deal.extra?.spp_account === 'IOCL' || r.deal.extra?.original_site_type === 'IOCL'
 
-function StageTable({ s, title, types, defs, split }) {
+function StageTable({ s: page, title, types: offer, defs, split }) {
+  const [s, ticks, types] = useTypeTicks(page, 'pipe' + offer.length, offer.filter(t => page.siteTypes.includes(t)))
   const [open, setOpen] = useState({})
   const keys = defs.flatMap(([, k]) => k)
   const recs = [...s.open, ...s.awaiting, ...s.hold].filter(r => types.includes(r.type) && keys.includes(s.stageKey[r.deal.stage_id]))
@@ -130,7 +133,7 @@ function StageTable({ s, title, types, defs, split }) {
     <td className={`${TD} border-l border-slate-200 font-bold`}><Num recs={xs} title={`All open sites · ${who}`} /></td>
   </>
   return (
-    <Section title={title} note={`${fmtNum(countSites(recs))} sites`}>
+    <Section title={title} note={`${fmtNum(countSites(recs))} sites`} right={ticks}>
       <div className="overflow-x-auto"><table className="min-w-full text-sm">
         <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={HEAD}>City</th>{defs.map(([l]) => <th key={l} className={TH}>{l}</th>)}<th className={`${TH} border-l border-slate-200`}>Total</th></tr></thead>
         <tbody className="divide-y divide-slate-100">
