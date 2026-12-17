@@ -3,7 +3,7 @@
 import { applyFilters, EMPTY_FILTERS, addedDay, isBulkImport, isHandedOver, isTrackerSite } from './deals'
 import { energizationEvents } from './energized'
 import { REGIONS } from './config'
-import { isoDay, isTill, lastDay, monthName, monthsTillNow, thisMonth } from './months'
+import { fyStartOf, isoDay, isTill, lastDay, monthName, monthsTillNow, thisMonth } from './months'
 
 /** FY26-27 exit targets (QIS) by city, from the Zo_and_targets sheet (total 3,034). Used on the Dashboard only. */
 export const FY_TARGETS = {
@@ -134,7 +134,7 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
   }).filter(s => s.recs.length)
 
   return {
-    today, cur, months, till, multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, ageStages,
+    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, ageStages,
     short: Math.max(0, target - sumQis(energized)),
     team: teamRows({ team, regionOf, filters, months, cur, rec, inM, acq: alive.filter(d => ['Franchise', 'Private'].includes(d.site_type)), hoDay, dropped: dropped.filter(r => ['Franchise', 'Private'].includes(r.type)) }),
   }

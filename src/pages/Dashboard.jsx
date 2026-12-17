@@ -16,7 +16,7 @@ import FranchisePayments from '../components/FranchisePayments'
 import { PlanTable, TypeSplit, SiteTypeChip } from '../components/Forecast'
 import { PageLoader, Modal, useToast } from '../components/ui'
 import { DashCtx, Num, PlusBox, Section, Switch, Tile } from '../components/dash/bits'
-import CityTable from '../components/dash/CityTable'
+import { TargetTable, MonthsTable, PipelineTables } from '../components/dash/CeoTables'
 import PeriodTable from '../components/dash/PeriodTable'
 import AgeingTable from '../components/dash/AgeingTable'
 import TeamTable from '../components/dash/TeamTable'
@@ -97,9 +97,11 @@ export default function Dashboard() {
           </Section>
         )}
 
-        <CityTable s={s} label={label} />
-        <AgeingTable s={s} />
+        <TargetTable s={s} />
+        <MonthsTable s={s} />
+        <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
+        <AgeingTable s={s} />
         <Section title="Franchise payments" right={<Link to="/app/acquisition?tab=payments" className="text-xs font-semibold text-brand-700 hover:underline">Open in Acquisition Desk</Link>}>
           <div className="p-4"><FranchisePayments filters={filters} months={months} compact /></div>
         </Section>
