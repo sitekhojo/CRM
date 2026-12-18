@@ -28,7 +28,7 @@ export default function Dashboard() {
   const { isAdmin } = useAuth()
   const toast = useToast()
   const [network, setNetwork] = useState(null)
-  const [filters, setFilters] = useSessionState('dash:filters', EMPTY_FILTERS)
+  const [filters, setFilters] = useSessionState('dash:filters:v2', EMPTY_FILTERS)
   const [months, setMonths] = useSessionState('dash:months', () => [thisMonth()])
   const [unit, setUnit] = useSessionState('dash:unit', 'qis')
   const [list, setList] = useState(null) // { title, recs }
