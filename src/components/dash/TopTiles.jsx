@@ -2,6 +2,7 @@
 import { Link } from 'react-router-dom'
 import { Num, useDash } from './bits'
 import { PIPE_STAGES, sumQis, countSites } from '../../lib/summary'
+import { REGIONS } from '../../lib/config'
 
 export const TYPES = [['Franchise', 'FRN'], ['Private', 'PVT'], ['SPP', 'SPP']]
 const ofType = (recs, t) => recs.filter(r => r.type === t)
@@ -142,11 +143,23 @@ function DealsTile({ s, label }) {
   ].filter(([, x]) => x.length)
   const { unit } = useDash()
   const types = TYPES.filter(([t]) => s.siteTypes.includes(t))
+  const regionOf = r => r.deal.region || 'Not set'
+  const regionRows = [...REGIONS, 'Not set'].map(g => [g, recs.filter(r => regionOf(r) === g)]).filter(([, x]) => x.length)
   return (
     <Card title="New deals" period={`${label} · stage now`} big={<Num recs={recs} title={`New deals · ${label}`} zero="0" />} bigLabel={unit === 'qis' ? 'QIS' : 'sites'}>
-      {rows.length ? (
-        <div className="overflow-hidden rounded-md border border-slate-200"><table className="w-full text-sm">
-          <thead className="bg-slate-50"><tr className="divide-x divide-slate-200 border-b border-slate-200"><th className={THL}>Stage</th>{types.map(([t, short]) => <th key={t} className={TH}><span className="inline-flex items-center gap-1"><Dot t={t} />{short}</span></th>)}<th className={TH}>Total</th></tr></thead>
+      {rows.length ? <>
+        <DealsTable first="Stage" rows={rows} types={types} />
+        <DealsTable first="Region" rows={regionRows} types={types} className="mt-2" />
+      </> : <p className="py-6 text-center text-sm text-slate-400">No new deals in {label}</p>}
+      <p className="mt-auto pt-2 text-[11px] text-slate-400">Deals added in {label}{unit === 'qis' && recs.length ? ` · ${countSites(recs)} sites` : ''} · dropped not counted</p>
+    </Card>
+  )
+}
+
+function DealsTable({ first, rows, types, className = '' }) {
+  return (
+        <div className={`overflow-hidden rounded-md border border-slate-200 ${className}`}><table className="w-full text-sm">
+          <thead className="bg-slate-50"><tr className="divide-x divide-slate-200 border-b border-slate-200"><th className={THL}>{first}</th>{types.map(([t, short]) => <th key={t} className={TH}><span className="inline-flex items-center gap-1"><Dot t={t} />{short}</span></th>)}<th className={TH}>Total</th></tr></thead>
           <tbody className="divide-y divide-slate-200">{rows.map(([l, x, tone = '']) => (
             <tr key={l} className="divide-x divide-slate-200">
               <td className={`px-2 py-1 text-[13px] ${tone || 'text-slate-700'}`}>{l}</td>
@@ -155,9 +168,6 @@ function DealsTile({ s, label }) {
             </tr>
           ))}</tbody>
         </table></div>
-      ) : <p className="py-6 text-center text-sm text-slate-400">No new deals in {label}</p>}
-      <p className="mt-auto pt-2 text-[11px] text-slate-400">Deals added in {label}{unit === 'qis' && recs.length ? ` · ${countSites(recs)} sites` : ''} · dropped not counted</p>
-    </Card>
   )
 }
 const keys6 = (s, r) => s.stageKey[r.deal.stage_id] === 'ho_done'

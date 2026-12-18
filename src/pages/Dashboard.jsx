@@ -15,6 +15,8 @@ import MonthPicker from '../components/MonthPicker'
 import FranchisePayments from '../components/FranchisePayments'
 import { PlanTable, TypeSplit, SiteTypeChip } from '../components/Forecast'
 import { PageLoader, Modal, useToast } from '../components/ui'
+import MultiSelect from '../components/MultiSelect'
+import { X } from 'lucide-react'
 import { DashCtx, Num, Section, Switch } from '../components/dash/bits'
 import { TargetTable, MonthsTable, PipelineTables } from '../components/dash/CeoTables'
 import { Snapshot, MonthTiles } from '../components/dash/TopTiles'
@@ -73,29 +75,51 @@ export default function Dashboard() {
           <div className="p-4"><FranchisePayments filters={f} months={months} compact /></div>
         </Section>
       </div>
-      <SitesModal list={list} onClose={() => setList(null)} deals={deals} reload={reload} />
+      <SitesModal list={list} onClose={() => setList(null)} deals={deals} reload={reload} cities={cities} />
     </DashCtx.Provider>
   )
 }
 
 /** The sites behind a number. Open sites can be edited in place; energized ones show the energization date and source. */
-function SitesModal({ list, onClose, deals, reload }) {
+const NO_F = { q: '', region: [], city: [], owner: [], stage: [] }
+function SitesModal({ list, onClose, deals, reload, cities = [] }) {
   const [type, setType] = useState('')
-  useEffect(() => { setType('') }, [list])
+  const [f, setF] = useState(NO_F)
+  useEffect(() => { setType(''); setF(NO_F) }, [list])
   if (!list) return null
-  const events = list.recs.some(r => r.source)
-  const recs = list.recs.filter(r => !type || r.type === type)
+  const regionOf = Object.fromEntries(cities.map(c => [c.name, c.region]))
   const byId = Object.fromEntries(deals.map(d => [d.id, d]))
-  const rows = events ? [] : list.recs.map(r => byId[r.deal.id] || r.deal) // latest values after an edit
-  const types = [...new Set(list.recs.map(r => r.type))]
+  const dealOf = r => (r.deal ? byId[r.deal.id] || r.deal : null) // latest values after an edit
+  const regionOfRec = r => dealOf(r)?.region || regionOf[r.city] || 'Not set'
+  const ownerOf = r => dealOf(r)?.owner || 'Not set'
+  const stageOf = r => dealOf(r)?.stage_name || (r.source ? 'Energized' : 'Not set')
+  const opts = get => [...new Set(list.recs.map(get))].sort().map(v => ({ value: v, label: v }))
+  const q = f.q.trim().toLowerCase()
+  const kept = list.recs.filter(r => (!f.region.length || f.region.includes(regionOfRec(r))) && (!f.city.length || f.city.includes(r.city)) && (!f.owner.length || f.owner.includes(ownerOf(r))) && (!f.stage.length || f.stage.includes(stageOf(r)))
+    && (!q || [r.name, dealOf(r)?.name, dealOf(r)?.site_code, r.city, ownerOf(r)].some(v => v && String(v).toLowerCase().includes(q))))
+  const events = list.recs.some(r => r.source)
+  const recs = kept.filter(r => !type || r.type === type)
+  const rows = events ? [] : kept.map(dealOf)
+  const types = [...new Set(kept.map(r => r.type))]
+  const any = f.q || f.region.length || f.city.length || f.owner.length || f.stage.length
+  const set = patch => setF(x => ({ ...x, ...patch }))
   return (
     <Modal open onClose={onClose} wide="xl" title={`${list.title} · ${fmtNum(sumQis(recs))} QIS · ${countSites(recs)} sites`} footer={<button className="btn-primary" onClick={onClose}>Close</button>}>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 [&_.input]:!min-w-0 [&_.input]:!py-1.5 [&_.input]:!text-sm">
+        <input className="input w-48" placeholder="Search site, ID, owner" value={f.q} onChange={e => set({ q: e.target.value })} />
+        <MultiSelect allLabel="All regions" noun="regions" value={f.region} onChange={region => set({ region })} options={opts(regionOfRec)} />
+        <MultiSelect allLabel="All cities" noun="cities" value={f.city} onChange={city => set({ city })} options={opts(r => r.city)} />
+        <MultiSelect allLabel="All owners" noun="owners" value={f.owner} onChange={owner => set({ owner })} options={opts(ownerOf)} />
+        <MultiSelect allLabel="All stages" noun="stages" value={f.stage} onChange={stage => set({ stage })} options={opts(stageOf)} />
+        {any ? <button className="btn-ghost !px-2 !py-1.5 text-sm" onClick={() => setF(NO_F)}><X className="h-4 w-4" />Clear</button> : null}
+        {any ? <span className="text-xs text-slate-500">{countSites(kept)} of {countSites(list.recs)} sites</span> : null}
+      </div>
       {!events ? <>
         <TypeSplit rows={rows} value={type} onChange={setType} />
         <div className="max-h-[62vh] overflow-auto"><PlanTable rows={rows.filter(r => !type || (r.site_type || 'Not set') === type)} onChanged={reload} /></div>
       </> : <>
         <div className="mb-3 flex flex-wrap gap-2 text-sm">{types.length > 1 && ['', ...types].map(t => {
-          const xs = list.recs.filter(r => !t || r.type === t)
+          const xs = kept.filter(r => !t || r.type === t)
           return <button key={t} onClick={() => setType(t)} className={`rounded-lg border px-2.5 py-1 ${type === t ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-200 hover:bg-slate-50'}`}>{t || 'All'} <b>{fmtNum(sumQis(xs))}</b> QIS · {countSites(xs)} sites</button>
         })}</div>
         <div className="max-h-[62vh] overflow-auto">
