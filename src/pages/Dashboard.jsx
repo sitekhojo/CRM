@@ -18,7 +18,8 @@ import { PageLoader, Modal, useToast } from '../components/ui'
 import MultiSelect from '../components/MultiSelect'
 import { X } from 'lucide-react'
 import { DashCtx, Num, Section, Switch } from '../components/dash/bits'
-import { TargetTable, MonthsTable, PipelineTables } from '../components/dash/CeoTables'
+import { PipelineTables } from '../components/dash/CeoTables'
+import MomSection from '../components/dash/MomSection'
 import { Snapshot, MonthTiles } from '../components/dash/TopTiles'
 import CreatedTable from '../components/dash/CreatedTable'
 import TeamTable from '../components/dash/TeamTable'
@@ -66,8 +67,7 @@ export default function Dashboard() {
         </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} compact />
 
         <MonthTiles s={s} label={label} months={months} till={till} />
-        <TargetTable s={s} />
-        <MonthsTable s={s} />
+        <MomSection s={s} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
         <CreatedTable s={s} />
