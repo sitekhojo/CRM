@@ -6,14 +6,14 @@ import MultiSelect, { SingleSelect } from './MultiSelect'
 import { ZONE_KEYS, ZONES } from '../lib/zones'
 
 /** Shared filter bar: search, region, city, owner, lead/deal, stage, site type, date range. */
-export default function DealFilters({ value, onChange, show = ['q', 'region', 'city', 'owner', 'type', 'stage', 'siteType', 'date'], extra, prefix, qPlaceholder = 'Search…' }) {
+export default function DealFilters({ value, onChange, show = ['q', 'region', 'city', 'owner', 'type', 'stage', 'siteType', 'date'], extra, prefix, qPlaceholder = 'Search…', compact }) {
   const { cities = [], stages = [], team = [] } = useConfig()
   const cityOpts = cities.filter(c => c.is_active && (!value.region?.length || value.region.includes(c.region)))
   const ownerOpts = team.filter(t => t.is_active && (!value.region?.length || value.region.includes(t.region) || !REGIONS.includes(t.region)))
   const set = (k, v) => onChange({ ...value, [k]: v })
   const active = Object.entries(value).some(([k, v]) => !(k === 'recordType' && !show.includes('type')) && (Array.isArray(v) ? v.length > 0 : !!v && v !== EMPTY_FILTERS[k]))
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className={`flex flex-wrap items-end gap-2 ${compact ? '[&_.input]:!min-w-0 [&_.input]:!py-1.5 [&_.input]:!text-sm gap-1.5' : ''}`}>
       {prefix}
       {show.includes('q') && <input className="input w-full sm:w-56" placeholder={qPlaceholder} value={value.q} onChange={e => set('q', e.target.value)} />}
       {show.includes('region') && (
@@ -56,7 +56,7 @@ export default function DealFilters({ value, onChange, show = ['q', 'region', 'c
         </div>
       )}
       {extra}
-      {active && <button className="btn-ghost" onClick={() => onChange(EMPTY_FILTERS)}><X className="h-4 w-4" />Clear</button>}
+      {active && <button className={`btn-ghost ${compact ? '!px-2 !py-1.5 text-sm' : ''}`} onClick={() => onChange(EMPTY_FILTERS)}><X className="h-4 w-4" />Clear</button>}
     </div>
   )
 }

@@ -61,7 +61,7 @@ export default function Dashboard() {
         <DealFilters prefix={<>
           <button type="button" aria-pressed={till} onClick={() => setMonths(till ? [thisMonth()] : TILL)} title="Everything up to today" className={`input w-auto whitespace-nowrap font-semibold ${till ? '!border-navy-900 !bg-navy-900 !text-white' : ''}`}>Till today</button>
           <MonthPicker value={till ? [] : months} onChange={setMonths} emptyLabel="Pick months" />
-        </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} />
+        </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} compact />
 
         <MonthTiles s={s} label={label} months={months} till={till} />
         <TargetTable s={s} />
