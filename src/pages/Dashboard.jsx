@@ -20,6 +20,7 @@ import { X } from 'lucide-react'
 import { DashCtx, Num, Section, Switch } from '../components/dash/bits'
 import { PipelineTables } from '../components/dash/CeoTables'
 import MomSection from '../components/dash/MomSection'
+import EmailReport from '../components/dash/EmailReport'
 import { Snapshot, MonthTiles } from '../components/dash/TopTiles'
 import CreatedTable from '../components/dash/CreatedTable'
 import TeamTable from '../components/dash/TeamTable'
@@ -28,7 +29,7 @@ import TeamTable from '../components/dash/TeamTable'
 export default function Dashboard() {
   const { deals, loading, reload } = useDeals()
   const { stages = [], team = [], cities = [], ready } = useConfig()
-  const { isAdmin } = useAuth()
+  const { isAdmin, profile } = useAuth()
   const toast = useToast()
   const [network, setNetwork] = useState(null)
   const [filters, setFilters] = useSessionState('dash:filters:v2', EMPTY_FILTERS)
@@ -58,6 +59,7 @@ export default function Dashboard() {
           <h1 className="mr-auto text-xl font-extrabold text-navy-900">Dashboard</h1>
           <Switch value={unit} onChange={setUnit} options={[['qis', 'QIS'], ['sites', 'Sites']]} />
           <button className="btn-secondary print:hidden" onClick={() => window.print()}><Printer className="h-4 w-4" />Print</button>
+          {isAdmin && <EmailReport data={{ deals, network, stages, cities, team }} profile={profile} />}
           {isAdmin && <button className="btn-secondary print:hidden" disabled={exporting} title="Everything on this page, for the filters and months selected" onClick={async () => {
             setExporting(true)
             try { await exportDashboard(s, f, label); toast('Excel downloaded') } catch (e) { toast(errMsg(e), 'error') } finally { setExporting(false) }
