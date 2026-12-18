@@ -3,17 +3,13 @@ import { Link } from 'react-router-dom'
 import { Num, useDash } from './bits'
 import { PIPE_STAGES, sumQis, countSites } from '../../lib/summary'
 import { REGIONS } from '../../lib/config'
+import { partnerOf, partnerGroup } from '../../lib/ceoReport'
 
 export const TYPES = [['Franchise', 'FRN'], ['Private', 'PVT'], ['SPP', 'SPP']]
 const ofType = (recs, t) => recs.filter(r => r.type === t)
 
-/** SPP partner group, from the partner set on the site or, for tracker stations, the station code (_IOC_, _IRS_). */
-export function sppGroup(r) {
-  const acct = String(r.deal?.extra?.spp_account || ''), name = String(r.name || r.deal?.name || '')
-  if (/iocl|indian oil/i.test(acct) || /(^|_)IOC(_|L)|iocl|indian oil/i.test(name)) return 'IOCL'
-  if (/rail/i.test(acct) || /(^|_)IRS_|railway/i.test(name)) return 'Railways'
-  return 'Others'
-}
+/** SPP partner group (IOCL / Railways / Others), the same rule as the CEO report. */
+export const sppGroup = r => partnerGroup(partnerOf(r))
 const SPP_GROUPS = ['IOCL', 'Railways', 'Others']
 
 const TYPE_STYLE = { Franchise: 'text-indigo-700', Private: 'text-teal-700', SPP: 'text-orange-700' }

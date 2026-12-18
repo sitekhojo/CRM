@@ -44,7 +44,7 @@ export default function EmailReport({ data, profile }) {
   const date = n ? new Date(n.today + 'T12:00:00Z').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''
   const filename = `Indofast network report ${n?.today || ''}.xlsx`
   const subject = `Indofast network report · ${date}`
-  const text = n ? `${f.greeting}\n\nPlease find attached the network report as of ${date}.\n\n${n.points.map(p => `• ${p}`).join('\n')}\n\nSheet 1 is a one-page summary; sheet 2 lists every open site with its stage, owner and committed dates.\n\n${f.closing}` : ''
+  const text = n ? `${f.greeting}\n\nPlease find attached the network report as of ${date}.\n\n${n.points.map(p => `• ${p}`).join('\n')}\n\nSheet 1 is a one-page summary; sheet 2 covers Strategic Partnerships by IOCL, Railways and other partners (click + for each partner); sheet 3 lists every open site with its stage, owner and committed dates.\n\n${f.closing}` : ''
   const set = patch => setF(x => ({ ...x, ...patch }))
 
   const outlook = async () => {
@@ -77,7 +77,7 @@ export default function EmailReport({ data, profile }) {
             <Field label="Sign-off"><textarea className="input" rows={2} value={f.closing} onChange={e => set({ closing: e.target.value })} /></Field>
           </div>
           <div><p className="label">Email preview</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 font-sans text-[13px] text-slate-700">{text}</pre></div>
-          <p className="text-xs text-slate-500">Attachment: <b>{filename}</b>: Summary and Sites. The highlights are worked out fresh each time. <b>Open in Outlook</b> downloads a draft email; open it from your downloads and Outlook shows it ready to send, attachment included.{last && <> Last prepared {new Date(last.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} to {last.to?.join(', ')}.</>}</p>
+          <p className="text-xs text-slate-500">Attachment: <b>{filename}</b>: Summary, Strategic Partnerships and Sites. The highlights are worked out fresh each time. <b>Open in Outlook</b> downloads a draft email; open it from your downloads and Outlook shows it ready to send, attachment included.{last && <> Last prepared {new Date(last.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} to {last.to?.join(', ')}.</>}</p>
         </div>
       </Modal>
     )}

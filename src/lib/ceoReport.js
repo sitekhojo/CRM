@@ -10,6 +10,16 @@ const TYPES = ['Franchise', 'Private', 'SPP']
 const Q = recs => Math.ceil(sumQis(recs) - 1e-6) // QIS, rounded up as on the Dashboard
 const ofType = (recs, t) => recs.filter(r => r.type === t)
 const inMonth = (recs, a, b = a) => recs.filter(r => { const m = String(r.day).slice(0, 7); return m >= a && m <= b })
+// SPP partner (CPO) of a record: the partner set on the site, else the code in a tracker station name (DEL_IOC_…, HYD_IRS_…)
+const CODES = { IOC: 'IOCL', IOCL: 'IOCL', IRS: 'Indian Railway', BMR: 'BMRCL', DMR: 'DMRC', MMMOCL: 'MMMOCL', MMRCL: 'MMRCL', BYP: 'BYPL', BYPL: 'BYPL', BRP: 'BRPL', BRPL: 'BRPL', STQ: 'Statiq', TPS: 'Thunderplus', CJK: 'Charjkaro', GLA: 'Glida', DTL: 'DTL', DTI: 'DTIDC', TPO: 'Tata Power', BESM: 'BESCOM', PPD: 'PPD', ZEN: 'Zenergy', NEX: 'Nexus', MVNG: 'Moeving', EDG: 'EDG', VNEV: 'VNEV', CESL: 'CESL' }
+export function partnerOf(r) {
+  let a = String(r.deal?.extra?.spp_account || '').trim()
+  if (!a) { const code = String(r.name || r.deal?.name || '').split('_')[1]; a = CODES[String(code || '').toUpperCase()] || (/iocl|indian oil/i.test(r.name || '') ? 'IOCL' : 'Not set') }
+  if (/^indian railways?$/i.test(a)) a = 'Indian Railway'
+  return a
+}
+export const partnerGroup = p => (/iocl/i.test(p) ? 'IOCL' : /rail/i.test(p) ? 'Railways' : 'Others')
+
 const dmy = d => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '')
 
 /** Every number the report needs, plus the headline lines used in the email. */
@@ -124,7 +134,45 @@ export async function ceoWorkbook(n) {
   ws.getColumn(8).width = 14
   for (let i = 2; i <= 8; i++) ws.getColumn(i).width = 14
 
-  // Sheet 2: the sites behind the numbers
+  // Sheet 2: Strategic Partnerships — IOCL / Railways / Others, each opening into its partners (CPOs)
+  const sp = wb.addWorksheet('Strategic Partnerships', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }], properties: { outlineProperties: { summaryBelow: false } }, pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
+  const spp = recs => recs.filter(x => x.type === 'SPP')
+  const SPP_STAGES = [['Site scouted', ['scouting', 'scouted']], ['CPT approved', ['cpt_approved']], ['PESO applied', ['peso_applied']], ['PESO approved', ['peso_approved']]]
+  const sets = { live: spp(s.energized), awaiting: spp(s.awaiting), open: spp(open), hold: spp(s.hold), due: inMonth(spp(n.hoDue), s.cur), late: [...spp(s.ho.missed), ...spp(s.en.missed)] }
+  const spHead = ['Partner (CPO)', 'Energized', 'Handed over, not live', ...SPP_STAGES.map(([l]) => l), 'Total pipeline', 'On hold', 'Handover due this month', 'Past committed date']
+  sp.columns = [{ width: 30 }, ...spHead.slice(1).map(() => ({ width: 13 }))]
+  sp.getCell('A1').value = 'Strategic Partnerships'; sp.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } }
+  sp.getCell('A2').value = `As of ${dmy(n.today)} · QIS · click + on the left to see each partner (CPO)`; sp.getCell('A2').font = { italic: true, color: { argb: 'FF64748B' } }
+  const sh = sp.getRow(4); sh.values = spHead; sh.height = 30
+  sh.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true } })
+  const spVals = (label, test) => {
+    const f = k => sets[k].filter(x => test(partnerOf(x)))
+    const o = f('open')
+    return [label, Q(f('live')), Q(f('awaiting')), ...SPP_STAGES.map(([, keys]) => Q(o.filter(x => keys.includes(key[x.deal.stage_id])))), Q(o), Q(f('hold')), Q(f('due')), Q(f('late'))]
+  }
+  const spRow = (vals, kind) => {
+    const row = sp.addRow(vals)
+    row.eachCell({ includeEmpty: true }, (c, j) => {
+      if (j > spHead.length) return
+      c.border = { top: LINE, bottom: LINE, left: LINE, right: LINE }
+      if (j > 1) { c.numFmt = '#,##0;;–'; c.alignment = { horizontal: 'right' } }
+      if (kind !== 'partner') { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: kind === 'total' ? 'FFE2E8F0' : GREY } } }
+      if (j === spHead.length && c.value > 0) c.font = { bold: true, color: { argb: 'FFB91C1C' } }
+    })
+    if (kind === 'partner') { row.outlineLevel = 1; row.hidden = true; row.getCell(1).alignment = { indent: 2 } }
+  }
+  const partners = [...new Set(Object.values(sets).flat().map(partnerOf))]
+  for (const g of ['IOCL', 'Railways', 'Others']) {
+    const mine = partners.filter(p => partnerGroup(p) === g)
+    const vals = mine.map(p => spVals(p, x => x === p)).sort((a, b) => b.slice(1).reduce((x, y) => x + y, 0) - a.slice(1).reduce((x, y) => x + y, 0))
+    spRow(spVals(`${g}  (${mine.length} partner${mine.length === 1 ? '' : 's'})`, x => partnerGroup(x) === g), 'group')
+    vals.forEach(v => spRow(v, 'partner'))
+  }
+  spRow(spVals('Total SPP', () => true), 'total')
+  sp.addRow([])
+  sp.addRow(['Partner comes from the SPP account set on each site; energized tracker stations use the code in their name (IOC, IRS, BMR, DTL…).']).getCell(1).font = { italic: true, size: 9, color: { argb: 'FF64748B' } }
+
+  // Sheet 3: the sites behind the numbers
   const ds = wb.addWorksheet('Sites', { views: [{ state: 'frozen', ySplit: 1 }] })
   const cols = [['City', 14], ['Region', 9], ['Site', 42], ['Site type', 11], ['Lead / Deal', 11], ['Stage', 22], ['QIS', 7], ['Owner', 16], ['Expected handover', 15], ['Expected energisation', 15], ['Status', 26]]
   ds.columns = cols.map(([h, w]) => ({ header: h, width: w }))
