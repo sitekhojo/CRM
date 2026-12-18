@@ -52,8 +52,8 @@ export async function ceoWorkbook(n) {
   const { s, key, lead, stages } = n
   const wb = new ExcelJS.Workbook()
   const NAVY = 'FF0F1F33', GREY = 'FFF1F5F9', LINE = { style: 'thin', color: { argb: 'FFCBD5E1' } }
-  const ws = wb.addWorksheet('Property acquisition', { views: [{ showGridLines: false }], pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
-  ws.columns = [{ width: 30 }, ...Array(5).fill({ width: 14 })]
+  const ws = wb.addWorksheet('Property acquisition', { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
+  ws.columns = [{ width: 26 }, ...Array(14).fill({ width: 11 })]
   let r = 1
   const put = vals => { const row = ws.getRow(r++); vals.forEach((v, i) => { row.getCell(i + 1).value = v }); return row }
   const title = t => { r++; put([t]).getCell(1).font = { bold: true, size: 12, color: { argb: NAVY } } }
@@ -82,19 +82,20 @@ export async function ceoWorkbook(n) {
 
   title('Network today')
   const line = (label, recs) => [label, ...ACQ.map(t => Q(ofType(recs, t))), Q(recs)]
-  table(['', ...ACQ, 'Total'], [line('Energized', A.live), line('Handed over, not live', A.awaiting), line('Pipeline · deals', open.filter(x => !lead(x))), line('Pipeline · leads', open.filter(lead)), line('On hold', A.hold)])
+  table(['', ...ACQ, 'Total'], [line('Handed over, not live', A.awaiting), line('Pipeline · deals', open.filter(x => !lead(x))), line('Pipeline · leads', open.filter(lead)), line('On hold', A.hold)])
 
-  title(`Handover and energisation by month · ${n.fy}`)
+  title(`Month by month · ${n.fy}`)
+  const hoFrom = A.hoDone.map(x => String(x.day).slice(0, 7)).filter(Boolean).sort()[0] || s.cur // handover dates exist from here on
   const months = []
-  for (let m = s.fyStart; m <= n.fyEnd; m = addMonths(m, 1)) months.push(m)
-  const hoFrom = A.hoDone.map(x => String(x.day).slice(0, 7)).filter(Boolean).sort()[0] || s.cur
-  const planRow = (label, a, b) => [label, (b || a) < hoFrom ? '' : Q(inMonth(A.hoDone, a, b)), Q(inMonth(A.hoDue, a, b)), Q(inMonth(A.enDone, a, b)), Q(inMonth(A.enDue, a, b))]
-  table(['Month', 'Handed over', 'Handover due', 'Energized', 'Energisation due'], [
-    ...months.map(m => planRow(monthName(m, { month: 'short', year: 'numeric' }) + (m === s.cur ? ' ◂' : ''), m)),
-    planRow(n.next, addMonths(n.fyEnd, 1), addMonths(n.fyEnd, 12)),
-    ['No date', '', Q(A.hoNo), '', Q(A.enNo)],
-    planRow(`Total ${n.fy}`, months[0], n.fyEnd),
-  ], { total: true, red: [3, 5] })
+  for (let m = hoFrom; m <= n.fyEnd; m = addMonths(m, 1)) months.push(m)
+  const nextFrom = addMonths(n.fyEnd, 1), nextTo = addMonths(n.fyEnd, 12)
+  const across = (label, recs, none) => [label, ...months.map(m => Q(inMonth(recs, m))), Q(inMonth(recs, nextFrom, nextTo)), none === undefined ? '' : Q(none), Q(inMonth(recs, months[0], n.fyEnd))]
+  table(['', ...months.map(m => monthName(m) + (m === s.cur ? ' ◂' : '')), n.next, 'No date', `Total to Mar`], [
+    across('Handed over', A.hoDone),
+    across('Handover due', A.hoDue, A.hoNo),
+    across('Energisation due', A.enDue, A.enNo),
+  ])
+  { const row = r - 1; for (let i = 0; i < months.length; i++) if (months[i] < s.cur) [row - 1, row].forEach(rr => { const c = ws.getRow(rr).getCell(i + 2); if (c.value > 0) c.font = { bold: true, color: { argb: 'FFB91C1C' } } }) }
 
   title('Pipeline by stage')
   const stageRows = [...PIPE_STAGES.map(([l, keys]) => [l, open.filter(x => keys.includes(key[x.deal.stage_id]))]), ['Handover done', A.awaiting], ['On hold', A.hold]].filter(([, x]) => x.length)
@@ -108,17 +109,17 @@ export async function ceoWorkbook(n) {
   const names = [...CITY_GROUPS.map(([c]) => c), 'Others']
   const pick = (recs, i) => recs.filter(x => inGroup(x.city, i))
   const late = [...A.hoLate, ...A.enLate]
-  table(['City', 'Energized', 'Handed over, not live', 'Pipeline', 'Handover due this month', 'Past committed date'], [
-    ...names.map((c, i) => [c, Q(pick(A.live, i)), Q(pick(A.awaiting, i)), Q(pick(open, i)), Q(inMonth(pick(A.hoDue, i), s.cur)), Q(pick(late, i))]),
-    ['Total', Q(A.live), Q(A.awaiting), Q(open), Q(inMonth(A.hoDue, s.cur)), Q(late)],
-  ], { total: true, red: [6] })
+  table(['City', 'Handed over, not live', 'Pipeline', 'Handover due this month', 'Past committed date'], [
+    ...names.map((c, i) => [c, Q(pick(A.awaiting, i)), Q(pick(open, i)), Q(inMonth(pick(A.hoDue, i), s.cur)), Q(pick(late, i))]),
+    ['Total', Q(A.awaiting), Q(open), Q(inMonth(A.hoDue, s.cur)), Q(late)],
+  ], { total: true, red: [5] })
 
   // Strategic Partnerships — IOCL / Railways / Others, each opening into its partners (CPOs)
   const sp = wb.addWorksheet('Strategic Partnerships', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }], properties: { outlineProperties: { summaryBelow: false } }, pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
   const spp = recs => recs.filter(x => x.type === 'SPP')
   const SPP_STAGES = [['Site scouted', ['scouting', 'scouted']], ['CPT approved', ['cpt_approved']], ['PESO applied', ['peso_applied']], ['PESO approved', ['peso_approved']]]
   const sets = { live: spp(s.energized), awaiting: spp(s.awaiting), open: spp(s.open), hold: spp(s.hold), due: inMonth(spp(n.hoDue), s.cur), late: [...spp(s.ho.missed), ...spp(s.en.missed)] }
-  const spHead = ['Partner (CPO)', 'Energized', 'Handed over, not live', ...SPP_STAGES.map(([l]) => l), 'Total pipeline', 'On hold', 'Handover due this month', 'Past committed date']
+  const spHead = ['Partner (CPO)', 'Handed over, not live', ...SPP_STAGES.map(([l]) => l), 'Total pipeline', 'On hold', 'Handover due this month', 'Past committed date']
   sp.columns = [{ width: 30 }, ...spHead.slice(1).map(() => ({ width: 13 }))]
   sp.getCell('A1').value = 'Strategic Partnerships · SPP'; sp.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } }
   sp.getCell('A2').value = `QIS · ${dmy(n.today)} · + for partners`; sp.getCell('A2').font = { color: { argb: 'FF64748B' } }
@@ -127,7 +128,7 @@ export async function ceoWorkbook(n) {
   const spVals = (label, test) => {
     const f = k => sets[k].filter(x => test(partnerOf(x)))
     const o = f('open')
-    return [label, Q(f('live')), Q(f('awaiting')), ...SPP_STAGES.map(([, keys]) => Q(o.filter(x => keys.includes(key[x.deal.stage_id])))), Q(o), Q(f('hold')), Q(f('due')), Q(f('late'))]
+    return [label, Q(f('awaiting')), ...SPP_STAGES.map(([, keys]) => Q(o.filter(x => keys.includes(key[x.deal.stage_id])))), Q(o), Q(f('hold')), Q(f('due')), Q(f('late'))]
   }
   const spRow = (vals, kind) => {
     const row = sp.addRow(vals)
