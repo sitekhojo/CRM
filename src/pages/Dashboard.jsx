@@ -15,9 +15,9 @@ import MonthPicker from '../components/MonthPicker'
 import FranchisePayments from '../components/FranchisePayments'
 import { PlanTable, TypeSplit, SiteTypeChip } from '../components/Forecast'
 import { PageLoader, Modal, useToast } from '../components/ui'
-import { DashCtx, Num, Section, Switch, Tile } from '../components/dash/bits'
+import { DashCtx, Num, Section, Switch } from '../components/dash/bits'
 import { TargetTable, MonthsTable, PipelineTables } from '../components/dash/CeoTables'
-import PeriodSection from '../components/dash/PeriodSection'
+import { Snapshot, MonthTiles } from '../components/dash/TopTiles'
 import CreatedTable from '../components/dash/CreatedTable'
 import TeamTable from '../components/dash/TeamTable'
 
@@ -35,13 +35,15 @@ export default function Dashboard() {
   const [exporting, setExporting] = useState(false)
   useEffect(() => { fetchNetworkPoints().then(setNetwork).catch(() => setNetwork([])) }, [])
 
-  const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters, months }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])), stageName: Object.fromEntries(stages.map(x => [String(x.id), x.name])) } : null),
-    [deals, ready, network, stages, cities, team, filters, months])
-  if (loading || !s) return <PageLoader />
+  // Owner and open/closed aren't offered on the Dashboard; drop any left over from before
+  const f = useMemo(() => ({ ...filters, owner: [], format: '' }), [filters])
+  const all = useMemo(() => (deals && ready && network ? buildSummary({ deals, network, stages, cities, team, filters: EMPTY_FILTERS, months: TILL }) : null), [deals, ready, network, stages, cities, team])
+  const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters: f, months }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])), stageName: Object.fromEntries(stages.map(x => [String(x.id), x.name])) } : null),
+    [deals, ready, network, stages, cities, team, f, months])
+  if (loading || !s || !all) return <PageLoader />
 
   const label = monthsLabel(months), till = isTill(months)
   const open = (title, recs) => setList({ title, recs })
-  const live = sumQis(s.energized)
 
   return (
     <DashCtx.Provider value={{ unit, open }}>
@@ -52,29 +54,23 @@ export default function Dashboard() {
           <button className="btn-secondary print:hidden" onClick={() => window.print()}><Printer className="h-4 w-4" />Print</button>
           {isAdmin && <button className="btn-secondary print:hidden" disabled={exporting} title="Everything on this page, for the filters and months selected" onClick={async () => {
             setExporting(true)
-            try { await exportDashboard(s, filters, label); toast('Excel downloaded') } catch (e) { toast(errMsg(e), 'error') } finally { setExporting(false) }
+            try { await exportDashboard(s, f, label); toast('Excel downloaded') } catch (e) { toast(errMsg(e), 'error') } finally { setExporting(false) }
           }}><Download className="h-4 w-4" />{exporting ? 'Preparing…' : 'Excel'}</button>}
         </div>
+        <Snapshot all={all} />
         <DealFilters prefix={<>
           <button type="button" aria-pressed={till} onClick={() => setMonths(till ? [thisMonth()] : TILL)} title="Everything up to today" className={`input w-auto whitespace-nowrap font-semibold ${till ? '!border-navy-900 !bg-navy-900 !text-white' : ''}`}>Till today</button>
           <MonthPicker value={till ? [] : months} onChange={setMonths} emptyLabel="Pick months" />
-        </>} value={filters} onChange={setFilters} show={['region', 'city', 'owner', 'type', 'stage', 'siteType', 'format']} />
+        </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} />
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Tile label="Energized till today" recs={s.energized} tone="text-emerald-700" sub={s.target && unit === 'qis' ? `${Math.round((100 * live) / s.target)}% of ${fmtNum(s.target)} FY target` : null} />
-          {s.target > 0 && unit === 'qis' ? <Tile label="Short of FY target" value={fmtNum(s.short)} tone="text-amber-700" sub="target − energized" /> : <Tile label="On hold" recs={s.hold} tone="text-amber-700" />}
-          <Tile label="Handed over, not live" recs={s.awaiting} sub={<Link to="/app/deployment" className="font-semibold text-brand-700 hover:underline">Track in Deployment</Link>} />
-          <Tile label="Open pipeline" recs={s.open} sub={s.target > 0 && unit === 'qis' && s.hold.length > 0 ? <><Num recs={s.hold} title="On hold" className="font-semibold text-amber-700" /> more on hold</> : null} />
-        </div>
-
-        <PeriodSection s={s} label={label} till={till} months={months} />
+        <MonthTiles s={s} label={label} months={months} till={till} />
         <TargetTable s={s} />
         <MonthsTable s={s} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
         <CreatedTable s={s} />
         <Section title="Franchise payments" right={<Link to="/app/acquisition?tab=payments" className="text-xs font-semibold text-brand-700 hover:underline">Open in Acquisition Desk</Link>}>
-          <div className="p-4"><FranchisePayments filters={filters} months={months} compact /></div>
+          <div className="p-4"><FranchisePayments filters={f} months={months} compact /></div>
         </Section>
       </div>
       <SitesModal list={list} onClose={() => setList(null)} deals={deals} reload={reload} />
