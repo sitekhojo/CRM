@@ -37,11 +37,17 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
   const [open, setOpen] = useState({})
   const [late, setLate] = useState(null) // { label, test } — the list is rebuilt from the latest data, so a changed date drops out
   const today = s.today
-  const months = [-3, -2, -1, 0, 1, 2, 3].map(i => addMonths(s.cur, i))
+  const fyEnd = `${+s.fyStart.slice(0, 4) + 1}-03`
+  const months = [-3, -2, -1, 0, 1, 2, 3].map(i => addMonths(s.cur, i)).filter(m => m <= fyEnd)
+  // Next FY as one column, with its first three months on +
+  const nx = { from: addMonths(fyEnd, 1), to: addMonths(fyEnd, 12), label: `FY${String(+fyEnd.slice(2, 4) + 1).padStart(2, '0')}` }
+  const nxMonths = [1, 2, 3].map(i => addMonths(fyEnd, i))
+  const [fyOpen, setFyOpen] = useState(false)
   const done = s[k].done, todo = [...s[k].pending, ...s[k].missed], missed = s[k].missed
   const groups = groupsFor([...done, ...todo].map(r => r.city))
   const fy = k === 'en' && s.targetsOn && unit === 'qis'
   const month = (recs, m) => recs.filter(r => String(r.day).slice(0, 7) === m)
+  const span = (recs, a, b) => recs.filter(r => { const m = String(r.day).slice(0, 7); return m >= a && m <= b })
 
   const cells = (g, who) => {
     const d = done.filter(r => g.test(r.city)), t = todo.filter(r => g.test(r.city)), x = missed.filter(r => g.test(r.city))
@@ -61,6 +67,8 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
           <td className={`${TD} ${now ? 'bg-sky-50/60' : ''} ${tone}`}>{future ? <span className="text-slate-300">·</span> : <Num recs={md} title={`${doneLabel} · ${who} · ${monthName(m)}`} zero="–" />}</td>
         </Fragment>
       })}
+      <td className={`${TD} ${LINE} bg-violet-50/50 font-semibold text-violet-900`}><Num recs={span([...d, ...t], nx.from, nx.to)} title={`${title} · ${nx.label} (Apr–Mar) · ${who}`} zero="–" /></td>
+      {fyOpen && nxMonths.map(m => <td key={m} className={`${TD} bg-violet-50/30 text-violet-800`}><Num recs={month([...d, ...t], m)} title={`${title} target · ${who} · ${monthName(m)}`} zero="–" /></td>)}
       <td className={`${TD} ${LINE} ${x.length ? 'bg-red-50' : ''}`}>{x.length
         ? <button type="button" onClick={e => { e.stopPropagation(); setLate(l => (l?.label === who ? null : { label: who, test: g.test })) }} className={`rounded px-1.5 font-extrabold text-red-700 hover:bg-red-100 ${late?.label === who ? 'ring-2 ring-red-400' : ''}`}>{fmtNum(unit === 'qis' ? sumQis(x) : countSites(x))}</button>
         : <span className="text-xs font-semibold text-emerald-600">0</span>}</td>
@@ -76,11 +84,14 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
             <th rowSpan={2} className="px-3 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">City</th>
             {fy && <th colSpan={3} className={`${TH} ${LINE} text-center`}>FY26-27 exit</th>}
             {months.map(m => <th key={m} colSpan={2} className={`${TH} ${LINE} text-center ${m === s.cur ? 'bg-sky-100 text-sky-800' : ''}`}>{monthName(m)}{m === s.cur && ' · now'}</th>)}
+            <th colSpan={fyOpen ? 4 : 1} className={`${TH} ${LINE} bg-violet-50 text-center text-violet-800`}><button type="button" aria-expanded={fyOpen} onClick={() => setFyOpen(o => !o)} className="inline-flex items-center hover:text-violet-950"><PlusBox open={fyOpen} />{nx.label}</button></th>
             <th rowSpan={2} className={`${TH} ${LINE} bg-red-50 text-red-700`}>Deadline<br />missed</th>
           </tr>
           <tr className="border-b border-slate-200 bg-slate-50">
             {fy && <><th className={`${TH} ${LINE}`}>Target</th><th className={TH}>Live</th><th className={TH}>%</th></>}
             {months.map(m => <Fragment key={m}><th className={`${TH} ${LINE} ${m === s.cur ? 'bg-sky-100' : ''}`}>Tgt</th><th className={`${TH} ${m === s.cur ? 'bg-sky-100' : ''}`}>{m > s.cur ? '' : 'Act'}</th></Fragment>)}
+            <th className={`${TH} ${LINE} bg-violet-50`}>Tgt</th>
+            {fyOpen && nxMonths.map(m => <th key={m} className={`${TH} bg-violet-50`}>{monthName(m, { month: 'short' })}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
