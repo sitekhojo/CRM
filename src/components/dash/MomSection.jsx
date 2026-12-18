@@ -3,9 +3,10 @@ import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addMonths, monthName } from '../../lib/months'
 import { FY_TARGETS, countSites, sumQis } from '../../lib/summary'
-import { fmtDate, fmtNum } from '../../lib/format'
+import { fmtNum } from '../../lib/format'
 import { Num, PlusBox, Section, useDash, useTypeTicks } from './bits'
 import { SiteTypeChip } from '../Forecast'
+import EditCell from '../EditCell'
 
 const MAIN = ['Bengaluru', 'Hyderabad', 'Chennai', 'Mumbai', 'Pune']
 const NCR = ['Delhi', 'Gurugram', 'Noida', 'Ghaziabad', 'Faridabad']
@@ -34,7 +35,7 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
   const [s, ticks] = useTypeTicks(page, `mom:${k}`)
   const { unit } = useDash()
   const [open, setOpen] = useState({})
-  const [late, setLate] = useState(null) // { label, recs }
+  const [late, setLate] = useState(null) // { label, test } — the list is rebuilt from the latest data, so a changed date drops out
   const today = s.today
   const months = [-3, -2, -1, 0, 1, 2, 3].map(i => addMonths(s.cur, i))
   const done = s[k].done, todo = [...s[k].pending, ...s[k].missed], missed = s[k].missed
@@ -61,7 +62,7 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
         </Fragment>
       })}
       <td className={`${TD} ${LINE} ${x.length ? 'bg-red-50' : ''}`}>{x.length
-        ? <button type="button" onClick={e => { e.stopPropagation(); setLate(l => (l?.label === who ? null : { label: who, recs: x })) }} className={`rounded px-1.5 font-extrabold text-red-700 hover:bg-red-100 ${late?.label === who ? 'ring-2 ring-red-400' : ''}`}>{fmtNum(unit === 'qis' ? sumQis(x) : countSites(x))}</button>
+        ? <button type="button" onClick={e => { e.stopPropagation(); setLate(l => (l?.label === who ? null : { label: who, test: g.test })) }} className={`rounded px-1.5 font-extrabold text-red-700 hover:bg-red-100 ${late?.label === who ? 'ring-2 ring-red-400' : ''}`}>{fmtNum(unit === 'qis' ? sumQis(x) : countSites(x))}</button>
         : <span className="text-xs font-semibold text-emerald-600">0</span>}</td>
     </>
   }
@@ -94,20 +95,22 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
         <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-1.5">Total</td>{cells(all, 'All cities')}</tr></tfoot>
       </table></div>
       <p className="border-t border-slate-100 px-4 py-1.5 text-[11px] text-slate-500">Tgt = done in the month + still open with the committed {what} date in it. <span className="text-emerald-700">Green</span> = target met, <span className="text-red-600">red</span> = month closed short. Click a red deadline-missed number for the sites and owners.</p>
-      {late && <LateList title={title} what={what} late={late} today={today} onClose={() => setLate(null)} />}
+      {late && <LateList title={title} what={what} field={k === 'ho' ? 'expected_ho' : 'expected_en'} late={{ ...late, recs: missed.filter(r => late.test(r.city)) }} today={today} onClose={() => setLate(null)} />}
     </Section>
   )
 }
 
 /** The overdue sites behind a deadline-missed number, grouped by owner so it's clear who has to act. */
-function LateList({ title, what, late, today, onClose }) {
+function LateList({ title, what, field, late, today, onClose }) {
   const [who, setWho] = useState('')
+  const { reload } = useDash()
   const owner = r => r.deal.owner || 'No owner'
   const by = Object.entries(late.recs.reduce((o, r) => { (o[owner(r)] ||= []).push(r); return o }, {})).sort((a, b) => b[1].length - a[1].length)
   const rows = late.recs.filter(r => !who || owner(r) === who).sort((a, b) => owner(a).localeCompare(owner(b)) || String(a.day).localeCompare(String(b.day)))
   return (
     <div className="border-t-2 border-red-200 bg-red-50/30 px-4 py-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
+        {!late.recs.length && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">All cleared</span>}
         <h3 className="text-sm font-bold text-red-800">{title} · deadline missed · {late.label} · {countSites(late.recs)} sites, {fmtNum(sumQis(late.recs))} QIS</h3>
         <button className="ml-auto text-xs font-semibold text-slate-600 underline" onClick={onClose}>Close</button>
       </div>
@@ -127,14 +130,14 @@ function LateList({ title, what, late, today, onClose }) {
               <td className="whitespace-nowrap px-2 py-1.5">{r.city}</td>
               <td className="px-2 py-1.5"><SiteTypeChip t={r.type} /></td>
               <td className="px-2 py-1.5 text-right tabular-nums">{fmtNum(r.qis)}</td>
-              <td className="whitespace-nowrap px-2 py-1.5">{fmtDate(r.day)}</td>
+              <td className="whitespace-nowrap px-2 py-1.5"><EditCell deal={r.deal} field={field} label={`Committed ${what} date`} onChanged={reload} /></td>
               <td className="px-2 py-1.5 text-right font-bold tabular-nums text-red-700">{daysLate(r.day, today)}</td>
               <td className="whitespace-nowrap px-2 py-1.5 text-slate-600">{r.deal.stage_name}</td>
             </tr>
           ))}</tbody>
         </table>
       </div>
-      <p className="mt-1.5 text-[11px] text-slate-500">The owner either finishes the milestone or updates the committed date on the site.</p>
+      <p className="mt-1.5 text-[11px] text-slate-500">Click a committed date to change it. A new date in the future takes the site off this list.</p>
     </div>
   )
 }
