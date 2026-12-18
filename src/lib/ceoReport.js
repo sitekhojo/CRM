@@ -66,7 +66,7 @@ export async function ceoWorkbook(n) {
       row.eachCell({ includeEmpty: true }, (c, j) => {
         if (j > head.length) return
         c.border = { top: LINE, bottom: LINE, left: LINE, right: LINE }
-        if (j > 1) { c.alignment = { horizontal: 'right' }; c.numFmt = '#,##0;;–' }
+        if (j > 1) { c.alignment = { horizontal: 'right' }; c.numFmt = '#,##0;;"–"' }
         if (isTotal) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GREY } } }
         if (red.includes(j) && typeof c.value === 'number' && c.value > 0) c.font = { bold: true, color: { argb: 'FFB91C1C' } }
       })
@@ -115,7 +115,7 @@ export async function ceoWorkbook(n) {
   ], { total: true, red: [5] })
 
   // Strategic Partnerships — IOCL / Railways / Others, each opening into its partners (CPOs)
-  const sp = wb.addWorksheet('Strategic Partnerships', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }], properties: { outlineProperties: { summaryBelow: false } }, pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
+  const sp = wb.addWorksheet('Strategic Partnerships', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }], properties: { outlineProperties: { summaryBelow: false } }, pageSetup: { orientation: 'landscape', paperSize: 9 } })
   const spp = recs => recs.filter(x => x.type === 'SPP')
   const SPP_STAGES = [['Site scouted', ['scouting', 'scouted']], ['CPT approved', ['cpt_approved']], ['PESO applied', ['peso_applied']], ['PESO approved', ['peso_approved']]]
   const sets = { live: spp(s.energized), awaiting: spp(s.awaiting), open: spp(s.open), hold: spp(s.hold), due: inMonth(spp(n.hoDue), s.cur), late: [...spp(s.ho.missed), ...spp(s.en.missed)] }
@@ -135,7 +135,7 @@ export async function ceoWorkbook(n) {
     row.eachCell({ includeEmpty: true }, (c, j) => {
       if (j > spHead.length) return
       c.border = { top: LINE, bottom: LINE, left: LINE, right: LINE }
-      if (j > 1) { c.numFmt = '#,##0;;–'; c.alignment = { horizontal: 'right' } }
+      if (j > 1) { c.numFmt = '#,##0;;"–"'; c.alignment = { horizontal: 'right' } }
       if (kind !== 'partner') { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: kind === 'total' ? 'FFE2E8F0' : GREY } } }
       if (j === spHead.length && c.value > 0) c.font = { bold: true, color: { argb: 'FFB91C1C' } }
     })
