@@ -52,98 +52,77 @@ export async function ceoWorkbook(n) {
   const { s, key, lead, stages } = n
   const wb = new ExcelJS.Workbook()
   const NAVY = 'FF0F1F33', GREY = 'FFF1F5F9', LINE = { style: 'thin', color: { argb: 'FFCBD5E1' } }
-  const ws = wb.addWorksheet('Summary', { views: [{ showGridLines: false }], pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
-  ws.columns = [{ width: 34 }, ...Array(6).fill({ width: 14 })]
+  const ws = wb.addWorksheet('Property acquisition', { views: [{ showGridLines: false }], pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
+  ws.columns = [{ width: 30 }, ...Array(5).fill({ width: 14 })]
   let r = 1
-  const put = (vals, style = {}) => { const row = ws.getRow(r++); vals.forEach((v, i) => { const c = row.getCell(i + 1); c.value = v; Object.assign(c, style) }); return row }
-  const title = t => { r++; const row = put([t]); row.getCell(1).font = { bold: true, size: 12, color: { argb: NAVY } }; return row }
+  const put = vals => { const row = ws.getRow(r++); vals.forEach((v, i) => { row.getCell(i + 1).value = v }); return row }
+  const title = t => { r++; put([t]).getCell(1).font = { bold: true, size: 12, color: { argb: NAVY } } }
   const table = (head, rows, { total, red = [] } = {}) => {
     const h = put(head)
     h.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true } })
-    h.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' }; h.height = 30
+    h.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' }; h.height = 44
     rows.forEach((vals, i) => {
-      const row = put(vals)
-      const isTotal = total && i === rows.length - 1
+      const row = put(vals), isTotal = total && i === rows.length - 1
       row.eachCell({ includeEmpty: true }, (c, j) => {
         if (j > head.length) return
         c.border = { top: LINE, bottom: LINE, left: LINE, right: LINE }
-        if (j > 1) { c.alignment = { horizontal: 'right' }; c.numFmt = head[j - 1].includes('%') ? '0%' : '#,##0' }
+        if (j > 1) { c.alignment = { horizontal: 'right' }; c.numFmt = '#,##0;;–' }
         if (isTotal) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GREY } } }
         if (red.includes(j) && typeof c.value === 'number' && c.value > 0) c.font = { bold: true, color: { argb: 'FFB91C1C' } }
       })
     })
   }
+  // Property acquisition = Franchise + Private
+  const ACQ = ['Franchise', 'Private'], acq = recs => recs.filter(x => ACQ.includes(x.type))
+  const A = { live: acq(s.energized), awaiting: acq(s.awaiting), open: acq(s.open), hold: acq(s.hold), hoDone: acq(s.ho.done), hoDue: acq(n.hoDue), enDone: acq(s.en.done), enDue: acq(n.enDue), hoLate: acq(s.ho.missed), enLate: acq(s.en.missed), hoNo: acq(s.ho.nodate), enNo: acq(s.en.nodate) }
+  const open = A.open
 
-  // Heading and key points
-  const head = put(['Indofast · Network report'])
-  head.getCell(1).font = { bold: true, size: 16, color: { argb: NAVY } }
-  put([`As of ${dmy(n.today)} · all numbers in QIS · dropped sites are never counted`]).getCell(1).font = { italic: true, color: { argb: 'FF64748B' } }
-  title('Key points')
-  n.points.forEach(p => { const row = put([`•  ${p}`]); ws.mergeCells(row.number, 1, row.number, 7); row.getCell(1).alignment = { wrapText: true, vertical: 'top' }; row.height = 30 })
+  put(['Property acquisition · Franchise + Private']).getCell(1).font = { bold: true, size: 16, color: { argb: NAVY } }
+  put([`QIS · ${dmy(n.today)}`]).getCell(1).font = { color: { argb: 'FF64748B' } }
 
-  // 1. Network today
-  title('1. Network today')
-  const open = s.open
-  const line = (label, recs) => [label, ...TYPES.map(t => Q(ofType(recs, t))), Q(recs)]
-  table(['', ...TYPES, 'Total'], [
-    line('Energized (live)', s.energized),
-    line('Handed over, awaiting energisation', s.awaiting),
-    line('Pipeline · deals', open.filter(x => !lead(x))),
-    line('Pipeline · leads', open.filter(lead)),
-    line('On hold', s.hold),
-  ])
+  title('Network today')
+  const line = (label, recs) => [label, ...ACQ.map(t => Q(ofType(recs, t))), Q(recs)]
+  table(['', ...ACQ, 'Total'], [line('Energized', A.live), line('Handed over, not live', A.awaiting), line('Pipeline · deals', open.filter(x => !lead(x))), line('Pipeline · leads', open.filter(lead)), line('On hold', A.hold)])
 
-  // 2. Month by month plan
-  title(`2. Handover and energisation plan, ${n.fy}`)
+  title(`Handover and energisation by month · ${n.fy}`)
   const months = []
   for (let m = s.fyStart; m <= n.fyEnd; m = addMonths(m, 1)) months.push(m)
-  const hoFrom = s.ho.done.map(x => String(x.day).slice(0, 7)).filter(Boolean).sort()[0] || s.cur // handover dates are only recorded from this month on
-  const planRow = (label, a, b) => [label, (b || a) < hoFrom ? '' : Q(inMonth(s.ho.done, a, b)), Q(inMonth(n.hoDue, a, b)), Q(inMonth(s.en.done, a, b)), Q(inMonth(n.enDue, a, b))]
-  const rows = months.map(m => planRow(`${monthName(m, { month: 'short', year: 'numeric' })}${m === s.cur ? '  (this month)' : ''}`, m))
-  const totalFy = planRow(`Total ${n.fy}`, months[0], n.fyEnd)
-  table(['Month', 'Handed over', 'Handover still due', 'Energized', 'Energisation still due'], [
-    ...rows,
-    planRow(`${n.next} (Apr–Mar)`, addMonths(n.fyEnd, 1), addMonths(n.fyEnd, 12)),
-    ['No date committed yet', '', Q(s.ho.nodate), '', Q(s.en.nodate)],
-    totalFy,
+  const hoFrom = A.hoDone.map(x => String(x.day).slice(0, 7)).filter(Boolean).sort()[0] || s.cur
+  const planRow = (label, a, b) => [label, (b || a) < hoFrom ? '' : Q(inMonth(A.hoDone, a, b)), Q(inMonth(A.hoDue, a, b)), Q(inMonth(A.enDone, a, b)), Q(inMonth(A.enDue, a, b))]
+  table(['Month', 'Handed over', 'Handover due', 'Energized', 'Energisation due'], [
+    ...months.map(m => planRow(monthName(m, { month: 'short', year: 'numeric' }) + (m === s.cur ? ' ◂' : ''), m)),
+    planRow(n.next, addMonths(n.fyEnd, 1), addMonths(n.fyEnd, 12)),
+    ['No date', '', Q(A.hoNo), '', Q(A.enNo)],
+    planRow(`Total ${n.fy}`, months[0], n.fyEnd),
   ], { total: true, red: [3, 5] })
-  put([`"Still due" in a past month, in red, means the committed date has passed and the milestone is not done. Handover dates are recorded from ${monthName(hoFrom, { month: 'short', year: 'numeric' })}.`]).getCell(1).font = { italic: true, size: 9, color: { argb: 'FF64748B' } }
 
-  // 3. Pipeline by stage
-  title('3. Open sites by stage')
-  const stageRows = [...PIPE_STAGES.map(([l, keys]) => [l, open.filter(x => keys.includes(key[x.deal.stage_id]))]), ['Handover done, awaiting energisation', s.awaiting], ['On hold', s.hold]].filter(([, x]) => x.length)
+  title('Pipeline by stage')
+  const stageRows = [...PIPE_STAGES.map(([l, keys]) => [l, open.filter(x => keys.includes(key[x.deal.stage_id]))]), ['Handover done', A.awaiting], ['On hold', A.hold]].filter(([, x]) => x.length)
   const all = stageRows.flatMap(([, x]) => x)
-  table(['Stage', 'Leads', 'Deals', 'Total QIS', 'Sites'], [
+  table(['Stage', 'Leads', 'Deals', 'Total', 'Sites'], [
     ...stageRows.map(([l, x]) => [l, Q(x.filter(lead)), Q(x.filter(y => !lead(y))), Q(x), countSites(x)]),
     ['Total', Q(all.filter(lead)), Q(all.filter(y => !lead(y))), Q(all), countSites(all)],
   ], { total: true })
 
-  // 4. Cities
-  title('4. By city')
-  const names = [...CITY_GROUPS.map(([c]) => c), 'Other cities']
+  title('By city')
+  const names = [...CITY_GROUPS.map(([c]) => c), 'Others']
   const pick = (recs, i) => recs.filter(x => inGroup(x.city, i))
-  const tgt = i => Object.entries(FY_TARGETS).filter(([c]) => inGroup(c, i)).reduce((a, [, v]) => a + v, 0)
-  const cityRows = names.map((c, i) => {
-    const live = Q(pick(s.energized, i)), t = tgt(i)
-    return [c, t, live, t ? live / t : '', Q(pick(s.awaiting, i)), Q(pick(open, i)), Q(inMonth(pick(n.hoDue, i), s.cur)), Q(pick(s.ho.missed, i)) + Q(pick(s.en.missed, i))]
-  })
-  table(['City', `${n.fy} target`, 'Energized', '% of target', 'Handed over, not live', 'Pipeline', 'Handover due this month', 'Past committed date'], [
-    ...cityRows,
-    ['Total', n.target, n.live, n.live / n.target, n.awaiting, Q(open), n.hoDueM, n.hoLate + n.enLate],
-  ], { total: true, red: [8] })
-  ws.getColumn(8).width = 14
-  for (let i = 2; i <= 8; i++) ws.getColumn(i).width = 14
+  const late = [...A.hoLate, ...A.enLate]
+  table(['City', 'Energized', 'Handed over, not live', 'Pipeline', 'Handover due this month', 'Past committed date'], [
+    ...names.map((c, i) => [c, Q(pick(A.live, i)), Q(pick(A.awaiting, i)), Q(pick(open, i)), Q(inMonth(pick(A.hoDue, i), s.cur)), Q(pick(late, i))]),
+    ['Total', Q(A.live), Q(A.awaiting), Q(open), Q(inMonth(A.hoDue, s.cur)), Q(late)],
+  ], { total: true, red: [6] })
 
-  // Sheet 2: Strategic Partnerships — IOCL / Railways / Others, each opening into its partners (CPOs)
+  // Strategic Partnerships — IOCL / Railways / Others, each opening into its partners (CPOs)
   const sp = wb.addWorksheet('Strategic Partnerships', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }], properties: { outlineProperties: { summaryBelow: false } }, pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
   const spp = recs => recs.filter(x => x.type === 'SPP')
   const SPP_STAGES = [['Site scouted', ['scouting', 'scouted']], ['CPT approved', ['cpt_approved']], ['PESO applied', ['peso_applied']], ['PESO approved', ['peso_approved']]]
-  const sets = { live: spp(s.energized), awaiting: spp(s.awaiting), open: spp(open), hold: spp(s.hold), due: inMonth(spp(n.hoDue), s.cur), late: [...spp(s.ho.missed), ...spp(s.en.missed)] }
+  const sets = { live: spp(s.energized), awaiting: spp(s.awaiting), open: spp(s.open), hold: spp(s.hold), due: inMonth(spp(n.hoDue), s.cur), late: [...spp(s.ho.missed), ...spp(s.en.missed)] }
   const spHead = ['Partner (CPO)', 'Energized', 'Handed over, not live', ...SPP_STAGES.map(([l]) => l), 'Total pipeline', 'On hold', 'Handover due this month', 'Past committed date']
   sp.columns = [{ width: 30 }, ...spHead.slice(1).map(() => ({ width: 13 }))]
-  sp.getCell('A1').value = 'Strategic Partnerships'; sp.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } }
-  sp.getCell('A2').value = `As of ${dmy(n.today)} · QIS · click + on the left to see each partner (CPO)`; sp.getCell('A2').font = { italic: true, color: { argb: 'FF64748B' } }
-  const sh = sp.getRow(4); sh.values = spHead; sh.height = 30
+  sp.getCell('A1').value = 'Strategic Partnerships · SPP'; sp.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } }
+  sp.getCell('A2').value = `QIS · ${dmy(n.today)} · + for partners`; sp.getCell('A2').font = { color: { argb: 'FF64748B' } }
+  const sh = sp.getRow(4); sh.values = spHead; sh.height = 44
   sh.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true } })
   const spVals = (label, test) => {
     const f = k => sets[k].filter(x => test(partnerOf(x)))
@@ -169,11 +148,9 @@ export async function ceoWorkbook(n) {
     vals.forEach(v => spRow(v, 'partner'))
   }
   spRow(spVals('Total SPP', () => true), 'total')
-  sp.addRow([])
-  sp.addRow(['Partner comes from the SPP account set on each site; energized tracker stations use the code in their name (IOC, IRS, BMR, DTL…).']).getCell(1).font = { italic: true, size: 9, color: { argb: 'FF64748B' } }
 
-  // Sheet 3: the sites behind the numbers
-  const ds = wb.addWorksheet('Sites', { views: [{ state: 'frozen', ySplit: 1 }] })
+  // Raw data: every open site
+  const ds = wb.addWorksheet('Raw data', { views: [{ state: 'frozen', ySplit: 1 }] })
   const cols = [['City', 14], ['Region', 9], ['Site', 42], ['Site type', 11], ['Lead / Deal', 11], ['Stage', 22], ['QIS', 7], ['Owner', 16], ['Expected handover', 15], ['Expected energisation', 15], ['Status', 26]]
   ds.columns = cols.map(([h, w]) => ({ header: h, width: w }))
   const hr = ds.getRow(1)
