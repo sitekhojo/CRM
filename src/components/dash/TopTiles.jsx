@@ -26,16 +26,16 @@ function SnapTile({ label, recs, tone = 'text-navy-900', accent, sub }) {
     <div className="flex flex-col px-5 py-4">
       <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500"><span className={`h-3 w-1 rounded-full ${accent}`} />{label}</p>
       <p className={`mt-1 text-3xl font-extrabold tabular-nums ${tone}`}><Num recs={recs} title={`${label} · till today`} zero="0" /></p>
-      <dl className="mt-3 space-y-1.5 text-sm">
+      <dl className="mt-3 divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 text-sm">
         {TYPES.map(([t, short]) => (
           <div key={t}>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5">
               <dt className="flex items-center gap-1.5 text-slate-600"><Dot t={t} />{short}</dt>
               <dd className="font-bold tabular-nums text-slate-900"><Num recs={ofType(recs, t)} title={`${label} · ${t}`} zero="0" /></dd>
             </div>
             {t === 'SPP' && spp.length > 0 && (
-              <div className="mt-1 ml-3.5 flex flex-wrap gap-x-3 gap-y-0.5 border-l border-slate-200 pl-2 text-xs text-slate-500">
-                {SPP_GROUPS.map(g => <span key={g}>{g} <b className="tabular-nums text-slate-700"><Num recs={spp.filter(r => sppGroup(r) === g)} title={`${label} · SPP · ${g}`} zero="0" /></b></span>)}
+              <div className="grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-200 bg-slate-50 text-center text-xs text-slate-500">
+                {SPP_GROUPS.map(g => <span key={g} className="px-1 py-1">{g}<br /><b className="tabular-nums text-slate-700"><Num recs={spp.filter(r => sppGroup(r) === g)} title={`${label} · SPP · ${g}`} zero="0" /></b></span>)}
               </div>
             )}
           </div>
@@ -64,9 +64,9 @@ export function Snapshot({ all }) {
   )
 }
 
-const THB = 'whitespace-nowrap py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400'
-const TH = `${THB} px-2 text-right`, THL = `${THB} pr-2 text-left`
-const TD = 'whitespace-nowrap px-2 py-2 text-right tabular-nums'
+const THB = 'whitespace-nowrap py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400'
+const TH = `${THB} px-3 text-right`, THL = `${THB} px-3 text-left`
+const TD = 'whitespace-nowrap px-3 py-1.5 text-right tabular-nums'
 
 /** A tile: title and month on the left, the headline number on the right. */
 const Card = ({ title, period, big, bigLabel, children }) => (
@@ -102,9 +102,9 @@ function FlowTile({ s, k, title, doneLabel, label, months, till }) {
   ]
   return (
     <Card title={title} period={`${label} · ${u}`}>
-      <div className="grid grid-cols-3 gap-3">
-        {stats.map(([l, recs, tone]) => (
-          <div key={l} className="min-w-0">
+      <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200">
+        {stats.map(([l, recs, tone], i) => (
+          <div key={l} className={`min-w-0 px-3 py-2.5 ${i === 0 ? 'bg-slate-50' : ''}`}>
             <p className="text-xs font-semibold text-slate-500">{l}</p>
             <p className={`text-2xl font-extrabold tabular-nums ${tone}`}><Num recs={recs} title={`${title} · ${l} · ${label}`} zero="0" /></p>
             <TypeLine recs={recs} title={`${title} · ${l}`} types={s.siteTypes} />
@@ -116,18 +116,18 @@ function FlowTile({ s, k, title, doneLabel, label, months, till }) {
         <span className="text-xs font-semibold tabular-nums text-slate-600">{pct}% done</span>
         {p.missed.length > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700"><Num recs={p.missed} title={`${title} · expected date passed · ${label}`} /> past date</span>}
       </div>
-      <table className="mt-4 w-full text-sm">
-        <thead><tr className="border-b border-slate-200"><th className={THL}>{s.multi ? 'Month' : 'Week'}</th><th className={TH}>Target</th><th className={TH}>Done</th><th className={`${TH} pr-0`}>Pending</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{s.timeline.map(w => {
+      <div className="mt-4 overflow-hidden rounded-lg border border-slate-200"><table className="w-full text-sm">
+        <thead className="bg-slate-50"><tr className="divide-x divide-slate-200 border-b border-slate-200"><th className={THL}>{s.multi ? 'Month' : 'Week'}</th><th className={TH}>Target</th><th className={TH}>Done</th><th className={TH}>Pending</th></tr></thead>
+        <tbody className="divide-y divide-slate-200">{s.timeline.map(w => {
           const pend = [...w[k].pending, ...w[k].missed]
-          return <tr key={w.key} className={w.now ? 'bg-sky-50/70' : ''}>
-            <td className="whitespace-nowrap py-2 pl-0 pr-2 text-slate-700">{w.label.replace(' · ', '  ')}{w.now && <span className="ml-1.5 rounded bg-sky-100 px-1 text-[10px] font-bold uppercase text-sky-700">now</span>}</td>
+          return <tr key={w.key} className={`divide-x divide-slate-200 ${w.now ? 'bg-sky-50/70' : ''}`}>
+            <td className="whitespace-nowrap px-3 py-1.5 text-slate-700">{w.label.replace(' · ', '  ')}{w.now && <span className="ml-1.5 rounded bg-sky-100 px-1 text-[10px] font-bold uppercase text-sky-700">now</span>}</td>
             <td className={`${TD} font-bold text-navy-900`}><Num recs={[...w[k].done, ...pend]} title={`${title} target · ${w.label}`} zero="–" /></td>
             <td className={`${TD} text-emerald-700`}><Num recs={w[k].done} title={`${doneLabel} · ${w.label}`} zero="–" /></td>
-            <td className={`${TD} pr-0 ${w[k].missed.length ? 'font-semibold text-red-600' : 'text-sky-700'}`}><Num recs={pend} title={`${title} pending · ${w.label}`} zero="–" /></td>
+            <td className={`${TD} ${w[k].missed.length ? 'font-semibold text-red-600' : 'text-sky-700'}`}><Num recs={pend} title={`${title} pending · ${w.label}`} zero="–" /></td>
           </tr>
         })}</tbody>
-      </table>
+      </table></div>
       {(earlier.length > 0 || s[k].nodate.length > 0) && <div className="mt-auto flex flex-wrap gap-2 pt-3 text-xs">
         {earlier.length > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-red-700"><Num recs={earlier} title={`Expected ${what} before ${label}, not done`} className="font-bold" /> overdue from earlier months</span>}
         {s[k].nodate.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600"><Num recs={s[k].nodate} title={`No expected ${what} date`} className="font-bold" /> with no expected date</span>}
@@ -151,16 +151,16 @@ function DealsTile({ s, label }) {
   return (
     <Card title="Deals by stage" period="Where they are now" big={<Num recs={all} title="Deals · all stages" zero="0" />} bigLabel={unit === 'qis' ? 'QIS in deals' : 'deal sites'}>
       {rows.length ? (
-        <table className="w-full text-sm">
-          <thead><tr className="border-b border-slate-200"><th className={THL}>Stage</th>{types.map(([t, short]) => <th key={t} className={TH}><span className="inline-flex items-center gap-1"><Dot t={t} />{short}</span></th>)}<th className={`${TH} pr-0`}>Total</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">{rows.map(([l, recs, hold]) => (
-            <tr key={l}>
-              <td className={`py-2 pl-0 pr-2 ${hold ? 'text-amber-700' : 'text-slate-700'}`}>{l}</td>
+        <div className="overflow-hidden rounded-lg border border-slate-200"><table className="w-full text-sm">
+          <thead className="bg-slate-50"><tr className="divide-x divide-slate-200 border-b border-slate-200"><th className={THL}>Stage</th>{types.map(([t, short]) => <th key={t} className={TH}><span className="inline-flex items-center gap-1"><Dot t={t} />{short}</span></th>)}<th className={TH}>Total</th></tr></thead>
+          <tbody className="divide-y divide-slate-200">{rows.map(([l, recs, hold]) => (
+            <tr key={l} className="divide-x divide-slate-200">
+              <td className={`px-3 py-1.5 ${hold ? 'text-amber-700' : 'text-slate-700'}`}>{l}</td>
               {types.map(([t]) => <td key={t} className={`${TD} text-slate-600`}><Num recs={ofType(recs, t)} title={`Deals · ${l} · ${t}`} zero="–" /></td>)}
-              <td className={`${TD} pr-0 font-bold ${hold ? 'text-amber-700' : 'text-navy-900'}`}><Num recs={recs} title={`Deals · ${l}`} zero="–" /></td>
+              <td className={`${TD} font-bold ${hold ? 'text-amber-700' : 'text-navy-900'}`}><Num recs={recs} title={`Deals · ${l}`} zero="–" /></td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></div>
       ) : <p className="py-8 text-center text-sm text-slate-400">No deals for these filters</p>}
       <div className="mt-auto flex flex-wrap gap-2 pt-3 text-xs">
         <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-800"><Num recs={s.period.deals} title={`New deals added · ${label}`} className="font-bold" zero="0" /> new deals in {label}</span>
