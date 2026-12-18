@@ -29,9 +29,12 @@ function SnapTile({ label, recs, tone = 'text-navy-900', accent, sub }) {
         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500"><span className={`h-2.5 w-1 rounded-full ${accent}`} />{label}</p>
         <p className={`text-2xl font-extrabold leading-none tabular-nums ${tone}`}><Num recs={recs} title={`${label} · till today`} zero="0" /></p>
       </div>
-      <div className="mt-2 overflow-hidden rounded-md border border-slate-200">
-        <div className="grid grid-cols-3 divide-x divide-slate-200">{TYPES.map(([t, short]) => <Cell key={t} l={short} r={ofType(recs, t)} t={t} />)}</div>
-        <div className="grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-200 bg-slate-50">{SPP_GROUPS.map(g => <Cell key={g} l={g === 'Railways' ? 'Rail' : g} r={spp.filter(r => sppGroup(r) === g)} small />)}</div>
+      <div className="mt-2 grid grid-cols-[1fr_1fr_2.2fr] divide-x divide-slate-200 overflow-hidden rounded-md border border-slate-200">
+        {TYPES.filter(([t]) => t !== 'SPP').map(([t, short]) => <div key={t} className="flex flex-col justify-center"><Cell l={short} r={ofType(recs, t)} t={t} /></div>)}
+        <div className="bg-orange-50/60">
+          <Cell l="SPP" r={spp} t="SPP" />
+          <div className="grid grid-cols-3 divide-x divide-orange-100 border-t border-orange-100">{SPP_GROUPS.map(g => <Cell key={g} l={g === 'Railways' ? 'Rail' : g} r={spp.filter(r => sppGroup(r) === g)} small />)}</div>
+        </div>
       </div>
       {sub && <p className="mt-1.5 text-[11px]">{sub}</p>}
     </div>
@@ -44,7 +47,7 @@ export function Snapshot({ all }) {
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-baseline gap-x-3 border-b border-slate-100 bg-slate-50/70 px-4 py-2">
         <h2 className="text-sm font-bold text-navy-900">Till today · whole network</h2>
-        <span className="text-[11px] text-slate-500">SPP row: IOCL · Railways · Others · not changed by the filters below</span>
+        <span className="text-[11px] text-slate-500">Not changed by the filters below</span>
       </div>
       <div className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0">
         <SnapTile label="Energized" recs={all.energized} tone="text-emerald-700" accent="bg-emerald-500" />
