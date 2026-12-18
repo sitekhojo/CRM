@@ -30,11 +30,11 @@ export function checkState(c, today = istDay()) {
 }
 
 /** Dropped sites never count; a site already handed over is not "to do". */
-export const inCheckState = (d, key, state) => d.stage_category !== 'dropped' && d.checks[key].state === state && (state !== 'none' || !isHandedOver(d))
+export const inCheckState = (d, key, state) => CHECK_TYPES.includes(d.site_type) && d.stage_category !== 'dropped' && d.checks[key].state === state && (state !== 'none' || !isHandedOver(d))
 
 /** Excel columns for these checks, and the matching values on a row. */
 export const CHECK_COLUMNS = CHECKS.flatMap(c => [[`${c.key}_applied`, `${c.label}: ${c.first.toLowerCase()} on`], [`${c.key}_received`, `${c.label}: received on`], [`${c.key}_took`, `${c.label}: days taken`], [`${c.key}_waiting`, `${c.label}: days waiting`]])
-export const checkValues = d => Object.fromEntries(CHECKS.flatMap(({ key }) => {
+export const checkValues = d => !CHECK_TYPES.includes(d.site_type) ? {} : Object.fromEntries(CHECKS.flatMap(({ key }) => {
   const s = d.checks?.[key] || {}
   return [[`${key}_applied`, s.applied], [`${key}_received`, s.received], [`${key}_took`, s.state === 'received' ? s.days : null], [`${key}_waiting`, s.state === 'waiting' ? s.days : null]]
 }))

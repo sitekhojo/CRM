@@ -62,7 +62,7 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
   const { targets } = useTargets()
   const stop = e => e.stopPropagation()
   const toast = useToast()
-  const hasChecks = CHECK_TYPES.includes(fixedSiteType)
+  const hasChecks = !fixedSiteType || CHECK_TYPES.includes(fixedSiteType) // every list except SPP
   const [checks, setChecks] = useState(null)
   const [checksError, setChecksError] = useState(null)
   const [checkFilter, setCheckFilter] = useSessionState(memory + ':check', '')
@@ -92,7 +92,7 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
     { key: 'remarks', label: 'Remarks', hidden: true, td: 'max-w-[240px]', cell: d => <div className="truncate text-xs text-slate-600" title={d.remarks || ''}>{d.remarks || '—'}</div> },
     { key: 'comments', label: 'Comments', sort: 'comment_count', hidden: true, cell: d => d.comment_count || '—' },
     { key: 'created', label: 'Created', sort: 'created_at', td: 'whitespace-nowrap text-slate-500', cell: d => fmtDate(d.created_at) },
-    ...(hasChecks ? CHECKS.map(c => ({ key: c.key, label: c.label, sort: `${c.key}_days`, click: true, cell: d => (checks ? <CheckCell deal={d} check={c} onTick={setTick} onUndo={isAdmin ? (x, k) => confirmUndo(x, k, toast, loadChecks) : null} /> : <span className="text-xs text-slate-400">{checksError ? "Couldn't load" : '…'}</span>) })) : []),
+    ...(hasChecks ? CHECKS.map(c => ({ key: c.key, label: c.label, sort: `${c.key}_days`, click: true, cell: d => (!CHECK_TYPES.includes(d.site_type) ? <span className="text-xs text-slate-300" title="Only for Franchise and Private sites">—</span> : checks ? <CheckCell deal={d} check={c} onTick={setTick} onUndo={isAdmin ? (x, k) => confirmUndo(x, k, toast, loadChecks) : null} /> : <span className="text-xs text-slate-400">{checksError ? "Couldn't load" : '…'}</span>) })) : []),
     { key: 'updated', label: 'Last updated', sort: 'updated_at', hidden: true, td: 'whitespace-nowrap text-slate-500', cell: d => fmtDate(d.updated_at) },
   ]
   if (hasChecks) seedCheckColumns()
