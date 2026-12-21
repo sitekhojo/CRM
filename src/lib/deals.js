@@ -1,5 +1,6 @@
 import { supabase, fetchAll } from './supabase'
 import { useCallback, useEffect, useState } from 'react'
+import { sppTypeOf } from './spp'
 
 export const fetchDeals = () =>
   fetchAll(() => supabase.from('site_overview').select('*').order('created_at', { ascending: false }))
@@ -60,7 +61,7 @@ export function workedIn(d, from, to) {
 }
 export const dayBefore = day => { const t = new Date(day + 'T12:00:00'); t.setDate(t.getDate() - 1); return localDay(t) }
 
-export const EMPTY_FILTERS = { q: '', city: [], recordType: '', stage: [], siteType: [], region: [], owner: [], member: '', from: '', to: '', zone: [], overdue: false, mine: false, age: '', ho: '', en: '', openOnly: false, inPipe: '', pipeAt: '', exit: '', worked: '', format: '', eho: '', een: '', iocl: '', cat: [], months: [], monthMode: 'added' }
+export const EMPTY_FILTERS = { q: '', city: [], recordType: '', stage: [], siteType: [], region: [], owner: [], member: '', from: '', to: '', zone: [], overdue: false, mine: false, age: '', ho: '', en: '', openOnly: false, inPipe: '', pipeAt: '', exit: '', worked: '', format: '', eho: '', een: '', iocl: '', sppType: [], cat: [], months: [], monthMode: 'added' }
 
 /** Apply the shared filter bar to a list of deals. */
 /** Energized stations loaded from the QIS tracker (not pipeline work — kept out of pipeline metrics). */
@@ -98,6 +99,7 @@ export function applyFilters(deals, f, userId) {
     }
     if (f.cat?.length && !f.cat.includes(d.stage_category)) return false
     if (f.iocl) { const io = d.extra?.spp_account === 'IOCL' || d.extra?.original_site_type === 'IOCL'; if ((f.iocl === '1') !== io) return false }
+    if (f.sppType?.length && !f.sppType.includes(sppTypeOf(d))) return false
     if (f.eho) { const [a, b] = f.eho.split(','); const x = d.extra?.expected_ho; if (isHandedOver(d) || !x || x < a || x > b) return false }
     if (f.een) {
       if (d.stage_category === 'live') return false

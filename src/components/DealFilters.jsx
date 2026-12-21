@@ -3,6 +3,7 @@ import { useConfig, stagesFor, REGIONS } from '../lib/config'
 import { EMPTY_FILTERS } from '../lib/deals'
 import { SITE_TYPES } from '../lib/format'
 import MultiSelect, { SingleSelect } from './MultiSelect'
+import { SPP_TYPES } from '../lib/spp'
 import { ZONE_KEYS, ZONES } from '../lib/zones'
 
 /** Shared filter bar: search, region, city, owner, lead/deal, stage, site type, date range. */
@@ -35,6 +36,10 @@ export default function DealFilters({ value, onChange, show = ['q', 'region', 'c
       {show.includes('stage') && (
         <MultiSelect allLabel="All stages" noun="stages" value={value.stage} onChange={v => set('stage', v)}
           options={stagesFor(stages, value.siteType).map(s => ({ value: String(s.id), label: s.name, color: s.color }))} />
+      )}
+      {show.includes('sppType') && (
+        <MultiSelect allLabel="All SPP types" noun="SPP types" value={value.sppType || []} onChange={v => set('sppType', v)}
+          options={Object.entries(SPP_TYPES).map(([k, t]) => ({ value: k, label: t.label }))} />
       )}
       {show.includes('zone') && (
         <MultiSelect allLabel="All zones" noun="zones" value={value.zone || []} onChange={v => set('zone', v)}

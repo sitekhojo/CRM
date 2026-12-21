@@ -2,6 +2,9 @@
 import { buildSummary, FY_TARGETS, PIPE_STAGES, sumQis, countSites } from './summary'
 import { EMPTY_FILTERS, isTrackerSite } from './deals'
 import { addMonths, monthName, TILL } from './months'
+import { partnerOf, partnerGroup } from './spp'
+
+export { partnerOf, partnerGroup }
 
 const NCR = ['Delhi', 'Gurugram', 'Noida', 'Ghaziabad', 'Faridabad']
 const CITY_GROUPS = [['Bengaluru', c => c === 'Bengaluru'], ['Hyderabad', c => c === 'Hyderabad'], ['Chennai', c => c === 'Chennai'], ['Mumbai', c => c === 'Mumbai'], ['Pune', c => c === 'Pune'], ['NCR', c => NCR.includes(c)]]
@@ -10,15 +13,6 @@ const TYPES = ['Franchise', 'Private', 'SPP']
 const Q = recs => Math.ceil(sumQis(recs) - 1e-6) // QIS, rounded up as on the Dashboard
 const ofType = (recs, t) => recs.filter(r => r.type === t)
 const inMonth = (recs, a, b = a) => recs.filter(r => { const m = String(r.day).slice(0, 7); return m >= a && m <= b })
-// SPP partner (CPO) of a record: the partner set on the site, else the code in a tracker station name (DEL_IOC_…, HYD_IRS_…)
-const CODES = { IOC: 'IOCL', IOCL: 'IOCL', IRS: 'Indian Railway', BMR: 'BMRCL', DMR: 'DMRC', MMMOCL: 'MMMOCL', MMRCL: 'MMRCL', BYP: 'BYPL', BYPL: 'BYPL', BRP: 'BRPL', BRPL: 'BRPL', STQ: 'Statiq', TPS: 'Thunderplus', CJK: 'Charjkaro', GLA: 'Glida', DTL: 'DTL', DTI: 'DTIDC', TPO: 'Tata Power', BESM: 'BESCOM', PPD: 'PPD', ZEN: 'Zenergy', NEX: 'Nexus', MVNG: 'Moeving', EDG: 'EDG', VNEV: 'VNEV', CESL: 'CESL' }
-export function partnerOf(r) {
-  let a = String(r.deal?.extra?.spp_account || '').trim()
-  if (!a) { const code = String(r.name || r.deal?.name || '').split('_')[1]; a = CODES[String(code || '').toUpperCase()] || (/iocl|indian oil/i.test(r.name || '') ? 'IOCL' : 'Not set') }
-  if (/^indian railways?$/i.test(a)) a = 'Indian Railway'
-  return a
-}
-export const partnerGroup = p => (/iocl/i.test(p) ? 'IOCL' : /rail/i.test(p) ? 'Railways' : 'Others')
 
 const dmy = d => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '')
 

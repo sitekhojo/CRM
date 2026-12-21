@@ -17,6 +17,8 @@ import TypeCell from '../components/TypeCell'
 import OwnerCell from '../components/OwnerCell'
 import DateCell from '../components/DateCell'
 import IntentCell from '../components/IntentCell'
+import SppTypeCell from '../components/SppTypeCell'
+import { sppTypeOf } from '../lib/spp'
 import EditCell from '../components/EditCell'
 import { ZONES } from '../lib/zones'
 import { useTargets, matchSite, PRIORITIES, monthLabel } from '../lib/acquisition'
@@ -34,6 +36,18 @@ function seedCheckColumns() {
     if (localStorage.getItem(CHECK_COLS_KEY)) return
     const old = JSON.parse(localStorage.getItem('dealsColumns_v4') || 'null')
     if (Array.isArray(old)) localStorage.setItem(CHECK_COLS_KEY, JSON.stringify([...old, ...CHECKS.map(c => c.key)]))
+  } catch { /* ignore */ }
+}
+
+/** The SPP list has its own column choice too: the one already saved, with SPP type added right after Stage. */
+const SPP_COLS_KEY = 'dealsColumns_spp_v1'
+function seedSppColumns() {
+  try {
+    if (localStorage.getItem(SPP_COLS_KEY)) return
+    const old = JSON.parse(localStorage.getItem('dealsColumns_v4') || 'null')
+    if (!Array.isArray(old)) return
+    const at = old.indexOf('stage')
+    localStorage.setItem(SPP_COLS_KEY, JSON.stringify(at < 0 ? [...old, 'spp_type'] : [...old.slice(0, at + 1), 'spp_type', ...old.slice(at + 1)]))
   } catch { /* ignore */ }
 }
 
@@ -63,6 +77,7 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
   const stop = e => e.stopPropagation()
   const toast = useToast()
   const hasChecks = !fixedSiteType || CHECK_TYPES.includes(fixedSiteType) // every list except SPP
+  const isSpp = fixedSiteType === 'SPP'
   const [checks, setChecks] = useState(null)
   const [checksError, setChecksError] = useState(null)
   const [checkFilter, setCheckFilter] = useSessionState(memory + ':check', '')
@@ -76,6 +91,7 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
     { key: 'site', label: 'Site', sort: 'name', td: 'max-w-[260px]', locked: true, cell: d => <><div className="truncate font-semibold text-slate-900">{d.name}</div><div className="truncate text-xs text-slate-500">{[d.site_type, SITE_FORMATS[d.extra?.site_format], d.address].filter(Boolean).join(' · ') || '—'}{d.latitude === null && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-700">No location</span>}</div>{d.target && <div className="mt-0.5 truncate text-[11px] text-slate-600" title={`Priority location · month of acquisition ${d.target_month_label}`}><span className={`mr-1 rounded px-1 font-bold ${PRIORITIES[d.target.priority]?.cls}`}>{d.target.priority}</span>{d.target.name}</div>}</> },
     { key: 'zone', label: 'Zone', sort: 'zone', cell: d => (d.zone ? <span title={d.zone_name || ''} className={`rounded px-1.5 py-0.5 text-xs font-bold ${ZONES[d.zone]?.cls}`}>{d.zone}</span> : <span className="text-xs text-slate-300">—</span>) },
     { key: 'stage', label: 'Stage', sort: 'stage_order', click: true, cell: d => <StageCell deal={d} onChanged={reload} /> },
+    ...(isSpp ? [{ key: 'spp_type', label: 'SPP type', sort: 'spp_group', click: true, cell: d => <SppTypeCell deal={d} onChanged={reload} /> }] : []),
     { key: 'qis', label: 'QIS', sort: 'qis', td: 'font-semibold', cell: d => fmtNum(d.qis) },
     { key: 'exp_ho', label: 'Expected HO', sort: 'exp_ho', td: 'whitespace-nowrap', click: true, cell: d => (isHandedOver(d) ? <span className="text-xs text-slate-400" title="Already handed over">Done</span> : <EditCell deal={d} field="expected_ho" label="Expected HO" onChanged={reload} className={late(d.extra?.expected_ho) ? 'font-semibold text-red-600' : ''} />) },
     { key: 'exp_en', label: 'Expected energisation', sort: 'exp_en', td: 'whitespace-nowrap', click: true, cell: d => (d.stage_category === 'live' ? <span className="text-xs text-slate-400" title="Already energized">Live</span> : <EditCell deal={d} field="expected_en" label="Expected energisation" onChanged={reload} className={late(d.extra?.expected_en) ? 'font-semibold text-red-600' : ''} />) },
@@ -96,14 +112,15 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
     { key: 'updated', label: 'Last updated', sort: 'updated_at', hidden: true, td: 'whitespace-nowrap text-slate-500', cell: d => fmtDate(d.updated_at) },
   ]
   if (hasChecks) seedCheckColumns()
-  const cols = useColumns(hasChecks ? CHECK_COLS_KEY : 'dealsColumns_v4', COLS)
+  if (isSpp) seedSppColumns()
+  const cols = useColumns(hasChecks ? CHECK_COLS_KEY : isSpp ? SPP_COLS_KEY : 'dealsColumns_v4', COLS)
   const hs = useHScroll()
 
   useEffect(() => { try { localStorage.setItem('dealsView', view) } catch { /* ignore */ } }, [view])
 
   const allRows = useMemo(() => {
     if (!deals) return []
-    const r = applyFilters(deals, filters, user?.id).map(d => { const t = matchSite(d, targets); return { ...d, qis: d.extra?.qis_count ?? null, ho_sort: d.extra?.ho_date ?? null, intent_sort: { hot: 1, warm: 2, cold: 3 }[d.extra?.intent] ?? null, en_sort: d.extra?.energized_on ?? null, exp_ho: d.extra?.expected_ho ?? null, exp_en: d.extra?.expected_en ?? null, target: t, target_priority: t?.priority || null, target_name: t?.name || null, target_month_label: t ? monthLabel(t.target_month) : null } })
+    const r = applyFilters(deals, filters, user?.id).map(d => { const t = matchSite(d, targets); return { ...d, spp_group: sppTypeOf(d), qis: d.extra?.qis_count ?? null, ho_sort: d.extra?.ho_date ?? null, intent_sort: { hot: 1, warm: 2, cold: 3 }[d.extra?.intent] ?? null, en_sort: d.extra?.energized_on ?? null, exp_ho: d.extra?.expected_ho ?? null, exp_en: d.extra?.expected_en ?? null, target: t, target_priority: t?.priority || null, target_name: t?.name || null, target_month_label: t ? monthLabel(t.target_month) : null } })
       .map(d => { if (!hasChecks) return d; const c = Object.fromEntries(CHECKS.map(({ key }) => [key, checkState(checks?.[d.id]?.[key])])); return { ...d, checks: c, ...Object.fromEntries(CHECKS.map(({ key }) => [`${key}_days`, c[key].days])) } })
     const { key, dir } = sort
     return [...r].sort((a, b) => {
@@ -122,7 +139,7 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
 
   if (loading) return <PageLoader />
 
-  const exportColumns = hasChecks ? [...DEAL_COLUMNS, ...CHECK_COLUMNS] : DEAL_COLUMNS
+  const exportColumns = hasChecks ? [...DEAL_COLUMNS, ...CHECK_COLUMNS] : isSpp ? [...DEAL_COLUMNS, ['spp_group', 'SPP type']] : DEAL_COLUMNS
 
   const SortTh = ({ k, children, className = '' }) => (
     <th className={`th cursor-pointer select-none hover:text-slate-800 ${className}`} onClick={() => setSort(s => ({ key: k, dir: s.key === k && s.dir === 'desc' ? 'asc' : 'desc' }))}>
@@ -175,7 +192,7 @@ function DealsList({ fixedType, fixedSiteType, memory }) {
         </div>
       )}
       <div className="mb-4">
-        <DealFilters value={filters} onChange={f => setFilters({ ...f, recordType: fixedType || f.recordType, siteType: fixedSiteType ? [fixedSiteType] : f.siteType })} show={['q', 'region', 'city', 'owner', ...(fixedType ? [] : ['type']), 'stage', 'zone', ...(fixedSiteType ? [] : ['siteType']), 'format']} />
+        <DealFilters value={filters} onChange={f => setFilters({ ...f, recordType: fixedType || f.recordType, siteType: fixedSiteType ? [fixedSiteType] : f.siteType })} show={['q', 'region', 'city', 'owner', ...(fixedType ? [] : ['type']), 'stage', ...(isSpp ? ['sppType'] : []), 'zone', ...(fixedSiteType ? [] : ['siteType']), 'format']} />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <MonthPicker allTime value={filters.months} onChange={months => setFilters(f => ({ ...f, months }))} />
           {filters.months.length > 0 && (
