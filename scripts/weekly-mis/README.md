@@ -22,3 +22,4 @@ Next week target shows a blank Scouted column and Handover split into date passe
 Rows are the CEO's five cities (Delhi, Gurugram, Noida, Mumbai, Pune). MTD shows the CEO's December target, then Scouted, Under feasibility, LOI / Agreement, Handover (coloured against the target) and Energised. No internal plan targets are shown. The CEO's target per city is split between SPP and property acquisition by his own Dec-26 SPP / PA pipeline (`CEO_TGT` in build.mjs): Pune 6/26, Delhi 161/66, Gurugram 4/24, Noida 2/9, Mumbai 55/17 (total 228 SPP + 142 PA = 370).
 
 Bangalore, Hyderabad and Chennai were added later (same day). Their target is the December exit (Bangalore 157, Hyderabad 132, Chennai 0) split 50:50 between SPP and PA, less QIS handed over before 1 Dec and not yet energised: Bangalore PA 79 − 57 = 22, SPP 78 − 0 = 78; Hyderabad PA 66 − 30 = 36, SPP 66 − 25 = 41; Chennai 0. These are fixed numbers in `CEO_TGT`.
+Chennai row removed on request (21 Dec 2026).

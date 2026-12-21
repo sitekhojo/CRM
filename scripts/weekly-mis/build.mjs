@@ -87,7 +87,7 @@ const PAL = { mtd: ['FF1F4E79', 'FFDCE6F2', 'FF5B8DC9'], chg: ['FF9A6700', 'FFF7
 // Bangalore / Hyderabad / Chennai: December exit split 50:50 between SPP and PA, less QIS handed over before 1 Dec and not yet energised
 // (Bangalore exit 157 -> PA 79 - 57 = 22, SPP 78 - 0 = 78; Hyderabad 132 -> PA 66 - 30 = 36, SPP 66 - 25 = 41; Chennai 0)
 const LABEL = { Bengaluru: 'Bangalore' }
-const FIVE = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad', 'Chennai']
+const FIVE = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad']
 const CITY = [['India', x => FIVE.includes(x.city)], ...FIVE.map(c => [LABEL[c] || c, x => x.city === c])]
 const CEO_TGT = { acq: { Pune: 26, Delhi: 66, Gurugram: 24, Noida: 9, Mumbai: 17, Bengaluru: 22, Hyderabad: 36, Chennai: 0 }, spp: { Pune: 6, Delhi: 161, Gurugram: 4, Noida: 2, Mumbai: 55, Bengaluru: 78, Hyderabad: 41, Chennai: 0 } }
 // Periods: MTD, last full week (Mon–Sun), the week before it (for the arrows), and next week
