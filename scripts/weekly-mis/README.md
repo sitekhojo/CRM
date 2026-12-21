@@ -13,6 +13,6 @@ Weeks run Monday–Sunday; on a Monday, "Last week" is the week just ended and "
    ```
 2. Bundle and run from the repo root:
    ```bash
-   npx esbuild scripts/weekly-mis/build.mjs --bundle --platform=node --format=esm --outfile=scripts/weekly-mis/.out.mjs --loader:.js=jsx --jsx=automatic --define:import.meta.env.VITE_SUPABASE_URL='"x"' --define:import.meta.env.VITE_SUPABASE_ANON_KEY='"x"' --external:exceljs --external:jszip
+   npx esbuild scripts/weekly-mis/build.mjs --bundle --platform=node --format=esm --outfile=scripts/weekly-mis/.out.mjs --loader:.js=jsx --jsx=automatic --define:import.meta.env.VITE_SUPABASE_URL='"http://x"' --define:import.meta.env.VITE_SUPABASE_ANON_KEY='"x"' --external:exceljs --external:jszip
    node scripts/weekly-mis/.out.mjs data.json "Weekly MIS.xlsx"
    ```
