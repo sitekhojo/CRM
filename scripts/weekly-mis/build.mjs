@@ -281,7 +281,6 @@ const blocksFor = type => [
   { key: 'nxt', cols: nxtCols, title: `Next week · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}   (handovers by committed date)`, v: (col, t) => due(type, col, t, nxtR) },
 ]
 teamTable('Property acquisition', [
-  { h: 'Live network', k: 'net' },
   { h: `${MON} target`, k: 'ctgt', tgt: true },
   { h: 'Scouted', k: 'new' },
   { h: 'Under feasibility', stages: ['deployment_feasibility'] },
@@ -290,7 +289,6 @@ teamTable('Property acquisition', [
   { h: 'Energised', k: 'en' },
 ], blocksFor(ACQ))
 teamTable('Strategic partnerships (SPP)', [
-  { h: 'Live network', k: 'net', w: 11 },
   { h: `${MON} target`, k: 'ctgt', tgt: true, w: 11 },
   { h: 'Handover (all SPP)', k: 'hoAll', mtdAch: true, w: 12 },
   { grp: 'IOCL', side: 'iocl', h: 'Scouted', k: 'new', w: 11 },
