@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Check, Undo2 } from 'lucide-react'
 import { Modal, Field, useToast } from './ui'
-import { useAuth } from '../lib/auth'
 import { errMsg } from '../lib/supabase'
 import { istDay } from '../lib/visits'
 import { fmtDate } from '../lib/format'
@@ -12,7 +11,7 @@ import { CHECKS, inCheckState, tickCheck, undoCheck } from '../lib/checks'
 const days = n => `${n} ${n === 1 ? 'day' : 'days'}`
 const dm = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
 
-/** One check on one site: two tick boxes that lock once ticked. */
+/** One check on one site: two tick boxes. A wrong tick is undone and ticked again with the right date. */
 export function CheckCell({ deal, check, onTick, onUndo }) {
   const s = deal.checks[check.key]
   const pending = s.state === 'none' && deal.stage_category !== 'dropped' && !isHandedOver(deal)
@@ -39,9 +38,8 @@ export function CheckCell({ deal, check, onTick, onUndo }) {
   )
 }
 
-/** Confirms a tick, because it can't be changed afterwards. Admins may enter the date it really happened. */
+/** Confirms a tick. Admin and Team may enter the date it really happened. */
 export function CheckTick({ tick, onClose, onDone }) {
-  const { isAdmin } = useAuth()
   const toast = useToast()
   const today = istDay()
   const [on, setOn] = useState(today)
@@ -58,8 +56,7 @@ export function CheckTick({ tick, onClose, onDone }) {
       <div className="space-y-3 text-sm">
         <p><b>{deal.name}</b> · {deal.city}</p>
         {other ? <Field label="Date it happened"><input type="date" className="input w-auto" min={(step === 'received' && deal.checks[check.key].applied) || undefined} max={today} value={on} onChange={e => setOn(e.target.value)} /></Field>
-          : <p>Date recorded: <b>today, {fmtDate(today)}</b>{isAdmin && <button type="button" className="ml-2 text-xs font-semibold text-brand-700 underline" onClick={() => setOther(true)}>Happened earlier?</button>}</p>}
-        {!isAdmin && <p className="text-slate-500">You can't change this afterwards. Only an admin can undo it.</p>}
+          : <p>Date recorded: <b>today, {fmtDate(today)}</b><button type="button" className="ml-2 text-xs font-semibold text-brand-700 underline" onClick={() => setOther(true)}>Happened earlier?</button></p>}
       </div>
     </Modal>
   )

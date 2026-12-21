@@ -1,5 +1,5 @@
 // EB feasibility, tech feasibility and documents: processes that run next to the stage on Franchise and Private sites.
-// Ticks go through database functions that enforce the rules (dated today, final, first box before Received).
+// Ticks go through database functions that enforce the rules (no future dates, first box before Received, undone ticks kept as history).
 import { supabase, fetchAll } from './supabase'
 import { istDay } from './visits'
 import { daysBetween } from './deployment'
