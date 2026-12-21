@@ -1,0 +1,18 @@
+# Weekly MIS (CEO format)
+
+Two tables (Property acquisition, SPP) in three blocks each: MTD · Last week · Next week target, plus a Raw data sheet. All figures in QIS; dropped sites never counted.
+
+**Property acquisition columns:** Scouted · Under feasibility · LOI / Agreement · Handover · Energised (MTD: Handover and Energised as Achieved | Target, target = month plan).
+**SPP columns:** IOCL (Scouted · PESO applied · PESO approved · Handover · Energised) | Non-IOCL (Scouted · Handover · Energised).
+Weeks run Monday–Sunday; on a Monday, "Last week" is the week just ended and "Next week target" is the current week.
+
+## Rebuild
+1. Export the data (Supabase SQL, save the single value `j` as `data.json`):
+   ```sql
+   select json_build_object('site_overview',(select json_agg(x) from site_overview x),'network_points',(select json_agg(x) from network_points x),'stages',(select json_agg(x) from stages x),'cities',(select json_agg(x) from cities x),'team_members',(select json_agg(x) from team_members x),'history',(select json_agg(json_build_object('site_id',site_id,'from',from_stage_id,'to',to_stage_id,'at',changed_at)) from site_stage_history where changed_at > now() - interval '120 days'))::text j
+   ```
+2. Bundle and run from the repo root:
+   ```bash
+   npx esbuild scripts/weekly-mis/build.mjs --bundle --platform=node --format=esm --outfile=/tmp/weekly-mis.mjs --loader:.js=jsx --jsx=automatic --define:import.meta.env.VITE_SUPABASE_URL='"x"' --define:import.meta.env.VITE_SUPABASE_ANON_KEY='"x"' --external:exceljs --external:jszip
+   NODE_PATH=node_modules node /tmp/weekly-mis.mjs data.json "Weekly MIS.xlsx"
+   ```
