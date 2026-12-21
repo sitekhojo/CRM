@@ -260,11 +260,11 @@ const flow = (type, col, t, rng) => {
   return sumIn(moves, type, t, rng, x => col.stages.includes(x.stage))
 }
 const runRate = (type, col, t) => { SIDE = col.side || null; const w = [1, 2, 3].map(i => sumIn(created, type, t, [addD(wk0, -7 * i), addD(wk0, -7 * i + 6)])); return Math.round((w[0] + w[1] + w[2]) / 3) }
-const due = (type, col, t, rng) => col.k === 'new' ? runRate(type, col, t) : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
+const due = (type, col, t, rng) => col.k === 'new' ? undefined : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
 const blocksFor = type => [
   { key: 'mtd', split: true, title: `MTD · ${fmt(mtdR[0])} – ${fmt(mtdR[1])}   (target = ${MON} plan · green met · yellow half · orange started · red nil)`, v: (col, t) => flow(type, col, t, mtdR) },
   { key: 'chg', title: `Last week · ${fmt(chgR[0])} – ${fmt(chgR[1])}   (green = up, red = down vs the week before)`, v: (col, t) => flow(type, col, t, chgR), prev: (col, t) => flow(type, col, t, chgPrev) },
-  { key: 'nxt', only: c => c.k === 'new' || c.k === 'ho', title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}  (scouted = avg of last 3 weeks)`, v: (col, t) => due(type, col, t, nxtR) },
+  { key: 'nxt', only: c => c.k === 'new' || c.k === 'ho', title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, v: (col, t) => due(type, col, t, nxtR) },
 ]
 teamTable('Property acquisition', [
   { h: 'Scouted', k: 'new' },
