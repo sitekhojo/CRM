@@ -111,7 +111,7 @@ function teamTable(name, baseCols, blocks) {
   ra.height = 26; if (r > 5) ws.getRow(r - 1).addPageBreak(); r++
   for (const bk of blocks) {
     const [p0, p1, p2] = PAL[bk.key]
-    const cols = bk.split ? splitCols(baseCols) : bk.only ? baseCols.filter(bk.only) : baseCols
+    const cols = bk.split ? splitCols(baseCols) : bk.cols ? bk.cols(baseCols) : bk.only ? baseCols.filter(bk.only) : baseCols
     const bw = cols.length + 1
     // block title + column headers on one coloured row each
     const blockTop = r
@@ -260,11 +260,13 @@ const flow = (type, col, t, rng) => {
   return sumIn(moves, type, t, rng, x => col.stages.includes(x.stage))
 }
 const runRate = (type, col, t) => { SIDE = col.side || null; const w = [1, 2, 3].map(i => sumIn(created, type, t, [addD(wk0, -7 * i), addD(wk0, -7 * i + 6)])); return Math.round((w[0] + w[1] + w[2]) / 3) }
-const due = (type, col, t, rng) => col.k === 'new' ? undefined : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
+// next week: Handover split into date passed (this month, not done) | this week | rest of the month, so done + these = month target
+const nxtCols = base => base.filter(c => c.k === 'new' || c.k === 'ho').flatMap(c => c.k === 'ho' ? [{ ...c, sg: 'Handover', h: 'Date passed', k: 'hoLate', w: 10 }, { ...c, sg: 'Handover', h: `${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, w: 11 }, { ...c, sg: 'Handover', h: `After ${fmt(nxtR[1])}`, k: 'hoRest', w: 10 }] : [c])
+const due = (type, col, t, rng) => col.k === 'hoLate' ? (SIDE = col.side || null, sumIn(P.hoDue, type, t, [mStart, addD(nxtR[0], -1)])) : col.k === 'hoRest' ? (SIDE = col.side || null, Math.max(0, flow(type, { ...col, k: 'hoT' }, t) - sumIn(P.hoDone, type, t, [mStart, curEnd]) - sumIn(P.hoDue, type, t, [mStart, nxtR[1]]))) : col.k === 'new' ? undefined : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
 const blocksFor = type => [
   { key: 'mtd', split: true, title: `MTD · ${fmt(mtdR[0])} – ${fmt(mtdR[1])}   (target = ${MON} plan · green met · yellow half · orange started · red nil)`, v: (col, t) => flow(type, col, t, mtdR) },
   { key: 'chg', title: `Last week · ${fmt(chgR[0])} – ${fmt(chgR[1])}   (green = up, red = down vs the week before)`, v: (col, t) => flow(type, col, t, chgR), prev: (col, t) => flow(type, col, t, chgPrev) },
-  { key: 'nxt', only: c => c.k === 'new' || c.k === 'ho', title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, v: (col, t) => due(type, col, t, nxtR) },
+  { key: 'nxt', cols: nxtCols, title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}   (achieved + date passed + this week + after = ${MON} handover target)`, v: (col, t) => due(type, col, t, nxtR) },
 ]
 teamTable('Property acquisition', [
   { h: 'Scouted', k: 'new' },
