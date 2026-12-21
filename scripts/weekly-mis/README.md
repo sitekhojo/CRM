@@ -4,7 +4,7 @@ Two tables (Property acquisition, SPP) in three blocks each: MTD · Last week ·
 
 **Property acquisition columns:** Scouted · Under feasibility · LOI / Agreement · Handover · Energised (MTD: Handover and Energised as Achieved | Target, target = month plan).
 **SPP columns:** IOCL (Scouted · PESO applied · PESO approved · Handover · Energised) | Non-IOCL (Scouted · Handover · Energised).
-Weeks run Monday–Sunday; on a Monday, "Last week" is the week just ended and "Next week target" is the current week.
+Next week target shows Scouted (run-rate: average of the last 3 full weeks) and Handover (committed dates) only. Weeks run Monday–Sunday; on a Monday, "Last week" is the week just ended and "Next week target" is the current week.
 
 ## Rebuild
 1. Export the data (Supabase SQL, save the single value `j` as `data.json`):

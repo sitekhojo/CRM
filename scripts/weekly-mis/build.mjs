@@ -111,7 +111,7 @@ function teamTable(name, baseCols, blocks) {
   ra.height = 26; if (r > 5) ws.getRow(r - 1).addPageBreak(); r++
   for (const bk of blocks) {
     const [p0, p1, p2] = PAL[bk.key]
-    const cols = bk.split ? splitCols(baseCols) : baseCols
+    const cols = bk.split ? splitCols(baseCols) : bk.only ? baseCols.filter(bk.only) : baseCols
     const bw = cols.length + 1
     // block title + column headers on one coloured row each
     const blockTop = r
@@ -259,11 +259,12 @@ const flow = (type, col, t, rng) => {
   if (col.k === 'en') return sumIn(P.enDone, type, t, rng)
   return sumIn(moves, type, t, rng, x => col.stages.includes(x.stage))
 }
-const due = (type, col, t, rng) => (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
+const runRate = (type, col, t) => { SIDE = col.side || null; const w = [1, 2, 3].map(i => sumIn(created, type, t, [addD(wk0, -7 * i), addD(wk0, -7 * i + 6)])); return Math.round((w[0] + w[1] + w[2]) / 3) }
+const due = (type, col, t, rng) => col.k === 'new' ? runRate(type, col, t) : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
 const blocksFor = type => [
   { key: 'mtd', split: true, title: `MTD · ${fmt(mtdR[0])} – ${fmt(mtdR[1])}   (target = ${MON} plan · green met · yellow half · orange started · red nil)`, v: (col, t) => flow(type, col, t, mtdR) },
   { key: 'chg', title: `Last week · ${fmt(chgR[0])} – ${fmt(chgR[1])}   (green = up, red = down vs the week before)`, v: (col, t) => flow(type, col, t, chgR), prev: (col, t) => flow(type, col, t, chgPrev) },
-  { key: 'nxt', title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, v: (col, t) => due(type, col, t, nxtR) },
+  { key: 'nxt', only: c => c.k === 'new' || c.k === 'ho', title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}  (scouted = avg of last 3 weeks)`, v: (col, t) => due(type, col, t, nxtR) },
 ]
 teamTable('Property acquisition', [
   { h: 'Scouted', k: 'new' },
