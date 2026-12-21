@@ -83,7 +83,10 @@ const openPool = openRaw.map(r => ({ type: r.type, city: r.city, qis: r.qis, sta
 const scoutKeys = ['scouting', 'scouted']
 
 const PAL = { mtd: ['FF1F4E79', 'FFDCE6F2', 'FF5B8DC9'], chg: ['FF9A6700', 'FFF7EBC8', 'FFE0A526'], nxt: ['FF5B3A8E', 'FFE6DFF2', 'FF8E6CC4'] }
-const CITY = [['India', () => true], ['NCR', x => NCR.includes(x.city)], ...MAIN.map(([l, c]) => [l, x => x.city === c])]
+// Rows: the CEO's benchmark cities; his December targets split between SPP and property acquisition by his own Dec-26 SPP / PA pipeline
+const FIVE = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune']
+const CITY = [['India', x => FIVE.includes(x.city)], ...FIVE.map(c => [c, x => x.city === c])]
+const CEO_TGT = { acq: { Pune: 26, Delhi: 66, Gurugram: 24, Noida: 9, Mumbai: 17 }, spp: { Pune: 6, Delhi: 161, Gurugram: 4, Noida: 2, Mumbai: 55 } }
 // Periods: MTD, last full week (Mon–Sun), the week before it (for the arrows), and next week
 const lastWk = [addD(wk0, -7), addD(wk0, -1)], prevWk = [addD(wk0, -14), addD(wk0, -8)], thisWkR = [wk0, addD(wk0, 6)]
 const isMonday = dow === 0
@@ -101,7 +104,7 @@ const L = c => ws.getColumn(c).letter
 // MTD splits Handover and Energised into Target and Achieved
 const splitCols = base => base.flatMap(c => (c.k === 'ho' || c.k === 'en') ? [{ ...c, sg: c.h, h: 'Achieved', ach: true, w: 10 }, { ...c, sg: c.h, h: 'Target', k: c.k + 'T', tgt: true, w: 10 }] : [c])
 function teamTable(name, baseCols, blocks) {
-  const widest = splitCols(baseCols)
+  const widest = baseCols
   widest.forEach((col, i) => { ws.getColumn(i + 2).width = Math.max(ws.getColumn(i + 2).width || 0, col.w || 12) })
   const last = widest.length + 1
   // helper columns (hidden) hold the week-before values for the change arrows
@@ -117,7 +120,7 @@ function teamTable(name, baseCols, blocks) {
     const blockTop = r
     const rt = ws.getRow(r); rt.getCell(1).value = bk.title
     for (let k = 1; k <= bw; k++) { const x = rt.getCell(k); fillC(x, p0); x.font = F({ bold: true, color: { argb: 'FFFFFFFF' } }); x.alignment = { vertical: 'middle', indent: 1, wrapText: true } }
-    ws.mergeCells(r, 1, r, bw); rt.height = bw < 8 ? 32 : 20; r++
+    ws.mergeCells(r, 1, r, bw); rt.height = bk.title.length > bw * 11 ? 32 : 20; r++
     if (cols.some(c => c.grp)) {
       const rg = ws.getRow(r)
       let i = 0
@@ -148,19 +151,20 @@ function teamTable(name, baseCols, blocks) {
     for (let k = 1; k <= bw; k++) { const x = rh.getCell(k); fillC(x, p1); x.font = F({ bold: true, size: 10, color: { argb: p0 } }); x.alignment = { horizontal: k === 1 ? 'left' : 'center', vertical: 'middle', wrapText: true, indent: k === 1 ? 1 : 0 }; x.border = { bottom: B(p0, 'medium') } }
     rh.height = 32; r++
     const first = r
-    const rows = CITY.filter(([n, t]) => n === 'India' || cols.some(col => (bk.v(col, t) || 0) > 0))
+    const rows = CITY
     rows.forEach(([nm, t], i) => {
       const row = ws.getRow(r), india = nm === 'India'
-      row.getCell(1).value = nm
+      row.getCell(1).value = india ? 'Total (5 cities)' : nm
       cols.forEach((col, ci) => {
         const x = row.getCell(ci + 2), v = bk.v(col, t)
         const pv = bk.prev ? bk.prev(col, t) || 0 : 0
         const tg = col.ach ? bk.v({ ...col, k: col.k + 'T' }, t) || 0 : 0
         x.value = v === null ? null : v || (pv > 0 || tg > 0 ? 0 : null); x.numFmt = bk.prev || tg > 0 ? '#,##0' : NUM
+        if (col.k === 'ctgt' || col.k === 'net') fillC(x, col.k === 'ctgt' ? 'FFFFF4D6' : 'FFEEF2F7')
         if (col.ach && tg > 0) x._tg = tg
         if (col.tgt) { x.font = F({ bold: india, size: india ? 12 : 11, color: { argb: 'FF6B7280' } }) }
         x.alignment = { horizontal: 'center', vertical: 'middle' }
-        x.font = F({ bold: india, size: india ? 12 : 11 })
+        x.font = F({ bold: india || col.k === 'ctgt', size: india ? 12 : 11 })
         if (v === null) fillC(x, india ? 'FFEDEDED' : 'FFF5F5F5') // not tracked for this block
         if (bk.prev) { const h = ws.getRow(r).getCell(helper0 + ci); h.value = bk.prev(col, t) || 0 }
       })
@@ -189,7 +193,7 @@ function teamTable(name, baseCols, blocks) {
           ] })
         }
       } else if (col.tgt) {
-      } else if (bk.key === 'mtd' && lastRow > first) ws.addConditionalFormatting({ ref: refCities, rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: p2 } }] })
+      } else if (bk.key === 'mtd' && col.k !== 'net' && lastRow > first) ws.addConditionalFormatting({ ref: refCities, rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: p2 } }] })
       if (bk.key === 'chg') {
         // green if up on the week before, red if down, amber if level
         const H = L(helper0 + ci)
@@ -253,7 +257,10 @@ const sumIn = (list, type, t, rng, f = () => true) => Q(list.filter(x => type(x.
 const flow = (type, col, t, rng) => {
   SIDE = col.side || null
   if (col.k === 'new') return sumIn(created, type, t, rng)
-  if (col.k === 'hoT') return sumIn(P.hoDone, type, t, [mStart, curEnd]) + sumIn(P.hoDue, type, t, [mStart, curEnd])
+  if (col.k === 'hoT' || col.k === 'hoAllT' || col.k === 'ctgt') return Object.entries(CEO_TGT[type === SPPt ? 'spp' : 'acq']).reduce((a, [c, n]) => a + (t({ city: c }) ? n : 0), 0)
+  if (col.k === 'net') return Q(pool(s.energized).filter(x => type(x.type) && t(x)))
+  if (col.k === 'hoAll') { SIDE = null; return sumIn(P.hoDone, type, t, rng) }
+  if (col.k === 'hoT__old') return sumIn(P.hoDone, type, t, [mStart, curEnd]) + sumIn(P.hoDue, type, t, [mStart, curEnd])
   if (col.k === 'enT') return sumIn(P.enDone, type, t, [mStart, curEnd]) + sumIn(P.enDue, type, t, [mStart, curEnd])
   if (col.k === 'ho') return sumIn(P.hoDone, type, t, rng)
   if (col.k === 'en') return sumIn(P.enDone, type, t, rng)
@@ -261,21 +268,28 @@ const flow = (type, col, t, rng) => {
 }
 const runRate = (type, col, t) => { SIDE = col.side || null; const w = [1, 2, 3].map(i => sumIn(created, type, t, [addD(wk0, -7 * i), addD(wk0, -7 * i + 6)])); return Math.round((w[0] + w[1] + w[2]) / 3) }
 // next week: Handover split into date passed (this month, not done) | this week | rest of the month, so done + these = month target
+const flowCols = base => base.filter(c => !['net', 'ctgt', 'hoAll'].includes(c.k))
+const mtdCols = base => base.map(c => c.mtdAch ? { ...c, ach: true } : c)
 const nxtCols = base => base.filter(c => c.k === 'new' || c.k === 'ho').flatMap(c => c.k === 'ho' ? [{ ...c, sg: 'Handover', h: 'Date passed', k: 'hoLate', w: 10 }, { ...c, sg: 'Handover', h: `${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, w: 11 }, { ...c, sg: 'Handover', h: `After ${fmt(nxtR[1])}`, k: 'hoRest', w: 10 }] : [c])
-const due = (type, col, t, rng) => col.k === 'hoLate' ? (SIDE = col.side || null, sumIn(P.hoDue, type, t, [mStart, addD(nxtR[0], -1)])) : col.k === 'hoRest' ? (SIDE = col.side || null, Math.max(0, flow(type, { ...col, k: 'hoT' }, t) - sumIn(P.hoDone, type, t, [mStart, curEnd]) - sumIn(P.hoDue, type, t, [mStart, nxtR[1]]))) : col.k === 'new' ? undefined : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
+const due = (type, col, t, rng) => col.k === 'hoLate' ? (SIDE = col.side || null, sumIn(P.hoDue, type, t, [mStart, addD(nxtR[0], -1)])) : col.k === 'hoRest' ? (SIDE = col.side || null, sumIn(P.hoDue, type, t, [addD(nxtR[1], 1), curEnd])) : col.k === 'new' ? undefined : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
 const blocksFor = type => [
-  { key: 'mtd', split: true, title: `MTD · ${fmt(mtdR[0])} – ${fmt(mtdR[1])}   (target = ${MON} plan · green met · yellow half · orange started · red nil)`, v: (col, t) => flow(type, col, t, mtdR) },
-  { key: 'chg', title: `Last week · ${fmt(chgR[0])} – ${fmt(chgR[1])}   (green = up, red = down vs the week before)`, v: (col, t) => flow(type, col, t, chgR), prev: (col, t) => flow(type, col, t, chgPrev) },
-  { key: 'nxt', cols: nxtCols, title: `Next week target · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}   (achieved + date passed + this week + after = ${MON} handover target)`, v: (col, t) => due(type, col, t, nxtR) },
+  { key: 'mtd', cols: mtdCols, title: `MTD · ${fmt(mtdR[0])} – ${fmt(mtdR[1])}   (target = CEO's ${MON} benchmark · handover green met · yellow half · orange started · red nil)`, v: (col, t) => flow(type, col, t, mtdR) },
+  { key: 'chg', cols: flowCols, title: `Last week · ${fmt(chgR[0])} – ${fmt(chgR[1])}   (green = up, red = down vs the week before)`, v: (col, t) => flow(type, col, t, chgR), prev: (col, t) => flow(type, col, t, chgPrev) },
+  { key: 'nxt', cols: nxtCols, title: `Next week · ${fmt(nxtR[0])} – ${fmt(nxtR[1])}   (handovers by committed date)`, v: (col, t) => due(type, col, t, nxtR) },
 ]
 teamTable('Property acquisition', [
+  { h: 'Live network', k: 'net' },
+  { h: `${MON} target`, k: 'ctgt', tgt: true },
   { h: 'Scouted', k: 'new' },
   { h: 'Under feasibility', stages: ['deployment_feasibility'] },
   { h: 'LOI / Agreement', stages: ['loi_signed', 'agreement_signed'] },
-  { h: 'Handover', k: 'ho' },
+  { h: 'Handover', k: 'ho', mtdAch: true },
   { h: 'Energised', k: 'en' },
 ], blocksFor(ACQ))
 teamTable('Strategic partnerships (SPP)', [
+  { h: 'Live network', k: 'net', w: 11 },
+  { h: `${MON} target`, k: 'ctgt', tgt: true, w: 11 },
+  { h: 'Handover (all SPP)', k: 'hoAll', mtdAch: true, w: 12 },
   { grp: 'IOCL', side: 'iocl', h: 'Scouted', k: 'new', w: 11 },
   { grp: 'IOCL', side: 'iocl', h: 'PESO applied', stages: ['peso_applied'], w: 11 },
   { grp: 'IOCL', side: 'iocl', h: 'PESO approved', stages: ['peso_approved'], w: 11 },

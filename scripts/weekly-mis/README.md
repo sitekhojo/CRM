@@ -16,3 +16,7 @@ Next week target shows a blank Scouted column and Handover split into date passe
    npx esbuild scripts/weekly-mis/build.mjs --bundle --platform=node --format=esm --outfile=scripts/weekly-mis/.out.mjs --loader:.js=jsx --jsx=automatic --define:import.meta.env.VITE_SUPABASE_URL='"http://x"' --define:import.meta.env.VITE_SUPABASE_ANON_KEY='"x"' --external:exceljs --external:jszip
    node scripts/weekly-mis/.out.mjs data.json "Weekly MIS.xlsx"
    ```
+
+
+## CEO benchmark (from 21 Dec 2026)
+Rows are the CEO's five cities (Delhi, Gurugram, Noida, Mumbai, Pune). MTD shows Live network, the CEO's December target, then Scouted, Under feasibility, LOI / Agreement, Handover (coloured against the target) and Energised. No internal plan targets are shown. The CEO's target per city is split between SPP and property acquisition by his own Dec-26 SPP / PA pipeline (`CEO_TGT` in build.mjs): Pune 6/26, Delhi 161/66, Gurugram 4/24, Noida 2/9, Mumbai 55/17 (total 228 SPP + 142 PA = 370).
