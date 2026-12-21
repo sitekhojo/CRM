@@ -23,3 +23,4 @@ Rows are the CEO's five cities (Delhi, Gurugram, Noida, Mumbai, Pune). MTD shows
 
 Bangalore, Hyderabad and Chennai were added later (same day). Their target is the December exit (Bangalore 157, Hyderabad 132, Chennai 0) split 50:50 between SPP and PA, less QIS handed over before 1 Dec and not yet energised: Bangalore PA 79 − 57 = 22, SPP 78 − 0 = 78; Hyderabad PA 66 − 30 = 36, SPP 66 − 25 = 41; Chennai 0. These are fixed numbers in `CEO_TGT`.
 Chennai row removed on request (21 Dec 2026).
+Five-city targets changed to a 50:50 SPP / PA split (odd QIS to PA): Pune 16/16, Delhi 113/114, Gurugram 14/14, Noida 5/6, Mumbai 36/36 (21 Dec 2026).

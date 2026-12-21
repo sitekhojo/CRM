@@ -83,13 +83,13 @@ const openPool = openRaw.map(r => ({ type: r.type, city: r.city, qis: r.qis, sta
 const scoutKeys = ['scouting', 'scouted']
 
 const PAL = { mtd: ['FF1F4E79', 'FFDCE6F2', 'FF5B8DC9'], chg: ['FF9A6700', 'FFF7EBC8', 'FFE0A526'], nxt: ['FF5B3A8E', 'FFE6DFF2', 'FF8E6CC4'] }
-// Rows: the CEO's benchmark cities; his December targets split between SPP and property acquisition by his own Dec-26 SPP / PA pipeline
+// Rows: the CEO's benchmark cities; his December targets split 50:50 between SPP and property acquisition (odd QIS to PA)
 // Bangalore / Hyderabad / Chennai: December exit split 50:50 between SPP and PA, less QIS handed over before 1 Dec and not yet energised
 // (Bangalore exit 157 -> PA 79 - 57 = 22, SPP 78 - 0 = 78; Hyderabad 132 -> PA 66 - 30 = 36, SPP 66 - 25 = 41; Chennai 0)
 const LABEL = { Bengaluru: 'Bangalore' }
 const FIVE = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad']
 const CITY = [['India', x => FIVE.includes(x.city)], ...FIVE.map(c => [LABEL[c] || c, x => x.city === c])]
-const CEO_TGT = { acq: { Pune: 26, Delhi: 66, Gurugram: 24, Noida: 9, Mumbai: 17, Bengaluru: 22, Hyderabad: 36, Chennai: 0 }, spp: { Pune: 6, Delhi: 161, Gurugram: 4, Noida: 2, Mumbai: 55, Bengaluru: 78, Hyderabad: 41, Chennai: 0 } }
+const CEO_TGT = { acq: { Pune: 16, Delhi: 114, Gurugram: 14, Noida: 6, Mumbai: 36, Bengaluru: 22, Hyderabad: 36, Chennai: 0 }, spp: { Pune: 16, Delhi: 113, Gurugram: 14, Noida: 5, Mumbai: 36, Bengaluru: 78, Hyderabad: 41, Chennai: 0 } }
 // Periods: MTD, last full week (Mon–Sun), the week before it (for the arrows), and next week
 const lastWk = [addD(wk0, -7), addD(wk0, -1)], prevWk = [addD(wk0, -14), addD(wk0, -8)], thisWkR = [wk0, addD(wk0, 6)]
 const isMonday = dow === 0
