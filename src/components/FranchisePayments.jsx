@@ -14,7 +14,7 @@ import { Modal, PageLoader, useToast, Field } from './ui'
 import EditCell from './EditCell'
 import { PlusBox } from './dash/bits'
 import StageCell from './StageCell'
-import { SingleSelect } from './MultiSelect'
+import MultiSelect, { SingleSelect } from './MultiSelect'
 import DealFilters from './DealFilters'
 
 export const COMPONENTS = [['ff', 'FF', 'Franchise fee'], ['sd', 'SD', 'Security deposit'], ['ic', 'IC', 'Infra cost']]
@@ -32,12 +32,13 @@ export default function FranchisePayments({ filters: extFilters, months, compact
   const { deals, loading, reload } = useDeals()
   const { isAdmin, profile } = useAuth()
   const canPay = !!profile?.is_active
-  const { cities = [], users = [] } = useConfig()
+  const { cities = [], users = [], stages = [] } = useConfig()
   const [network, setNetwork] = useState(null)
   const [payments, setPayments] = useState(null)
   const [ownFilters, setOwnFilters] = useSessionState('payments:filters', EMPTY_FILTERS)
   const [status, setStatus] = useSessionState('payments:status', '')
   const [stageSel, setStageSel] = useSessionState('payments:stage', '')
+  const [dashStages, setDashStages] = useSessionState('dash:payments:stages', []) // Dashboard section only: stage names, [] = all
   const [q, setQ] = useSessionState('payments:q', '')
   const [open, setOpen] = useState(null) // row for the payments modal
   const [list, setList] = useState(null) // { title, keys } behind a summary number
@@ -92,18 +93,23 @@ export default function FranchisePayments({ filters: extFilters, months, compact
     const scoped = applyFiltersRows(rows, filters).filter(r => (!status || r.status === status) && (!stageSel || r.stage === stageSel) && (!qq || [r.name, r.deal?.name, r.deal?.site_code, r.city, r.owner].some(v => v && String(v).toLowerCase().includes(qq))))
     const tot = ys => { const xs = ys.filter(r => r.deal?.stage_category !== 'dropped'); return ({ proposed: xs.reduce((a, r) => a + r.proposed, 0), received: xs.reduce((a, r) => a + r.received, 0), qis: xs.reduce((a, r) => a + r.qis, 0), sites: xs.length,
       comp: Object.fromEntries(COMPONENTS.map(([k]) => [k, { proposed: xs.reduce((a, r) => a + r.comp[k].proposed, 0), received: xs.reduce((a, r) => a + r.comp[k].received, 0) }])) }) }
-    const all = tot(applyFiltersRows(rows, filters))
     const inMonths = months?.length ? months : [thisMonth()]
-    const kept = applyFiltersRows(rows, filters).filter(r => r.deal?.stage_category !== 'dropped') // dropped never counts
+    const inScope = applyFiltersRows(rows, filters).filter(r => r.deal?.stage_category !== 'dropped') // dropped never counts
+    const kept = compact && dashStages.length ? inScope.filter(r => dashStages.includes(r.stage)) : inScope
+    const all = tot(kept)
     const paidIn = r => r.pays.filter(p => isTill(inMonths) || (p.paid_on && inMonths.includes(String(p.paid_on).slice(0, 7)))).reduce((a, p) => a + Number(p.amount), 0)
     const counts = Object.fromEntries(['paid', 'partial', 'none', 'noproposal'].map(k => [k, kept.filter(r => r.status === k).length]))
     const stageCounts = {}
-    for (const r of kept) stageCounts[r.stage] = (stageCounts[r.stage] || 0) + 1
+    for (const r of inScope) stageCounts[r.stage] = (stageCounts[r.stage] || 0) + 1
     return { stageCounts, rows: scoped.sort((a, b) => b.outstanding - a.outstanding || b.qis - a.qis), all, counts, kept, paidIn, inMonths, tot }
-  }, [deals, network, payments, filters, status, stageSel, cities, q, months])
+  }, [deals, network, payments, filters, status, stageSel, cities, q, months, compact, dashStages])
 
   if (loading || !m) return <PageLoader />
   const refresh = () => { reload(); loadPayments() }
+  const stageOrder = Object.fromEntries(stages.map(x => [x.name, x.sort_order]))
+  // Stages that have sites here, in pipeline order; a ticked stage stays listed even when the page filters leave it empty
+  const stageOpts = [...new Set([...Object.keys(m.stageCounts), ...dashStages])].sort((a, b) => (stageOrder[a] ?? 99) - (stageOrder[b] ?? 99))
+    .map(n => ({ value: n, label: `${n} (${m.stageCounts[n] || 0})` }))
   const userName = id => users.find(u => u.id === id)?.full_name || ''
   const payLine = p => [p.paid_on ? fmtDate(p.paid_on) : 'Before CRM', compLabel(p.component), fmtINR(p.amount), p.mode, p.reference].filter(Boolean).join(' · ')
   const exportX = () => exportWorkbook([
@@ -123,6 +129,10 @@ export default function FranchisePayments({ filters: extFilters, months, compact
   return (
     <div className="space-y-3">
       {!extFilters && <DealFilters value={ownFilters} onChange={setOwnFilters} show={['region', 'city', 'owner']} />}
+      {compact && <div className="flex flex-wrap items-center gap-2">
+        <MultiSelect allLabel="All stages" noun="stages" value={dashStages} onChange={setDashStages} options={stageOpts} />
+        {dashStages.length > 0 && <button type="button" className="btn-ghost !px-2 !py-1.5 text-sm print:hidden" onClick={() => setDashStages([])}>Clear</button>}
+      </div>}
       <PaymentSummary m={m} onOpen={(title, rows) => setList({ title, keys: new Set(rows.map(r => r.key)) })} />
       <PaymentList list={list} rows={m.kept} onClose={() => setList(null)} onPay={r => { setList(null); setOpen(r) }} canPay={canPay} />
       {!compact && <>
