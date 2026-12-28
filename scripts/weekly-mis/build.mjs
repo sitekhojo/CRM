@@ -273,7 +273,7 @@ const runRate = (type, col, t) => { SIDE = col.side || null; const w = [1, 2, 3]
 // next week: Handover split into date passed (this month, not done) | this week | rest of the month, so done + these = month target
 const flowCols = base => base.filter(c => !['net', 'ctgt', 'hoAll'].includes(c.k))
 const mtdCols = base => base.map(c => c.mtdAch ? { ...c, ach: true } : c)
-const nxtCols = base => base.filter(c => c.k === 'new' || c.k === 'ho').flatMap(c => c.k === 'ho' ? [{ ...c, sg: 'Handover', h: 'Date passed', k: 'hoLate', w: 10 }, { ...c, sg: 'Handover', h: `${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, w: 11 }, { ...c, sg: 'Handover', h: `After ${fmt(nxtR[1])}`, k: 'hoRest', w: 10 }] : [c])
+const nxtCols = base => base.filter(c => c.k === 'new' || c.k === 'ho').flatMap(c => c.k === 'ho' ? [{ ...c, sg: 'Handover', h: 'Date passed', k: 'hoLate', w: 10 }, { ...c, sg: 'Handover', h: `${fmt(nxtR[0])} – ${fmt(nxtR[1])}`, w: 11 }, ...(nxtR[1] < curEnd ? [{ ...c, sg: 'Handover', h: `After ${fmt(nxtR[1])}`, k: 'hoRest', w: 10 }] : [])] : [c])
 const due = (type, col, t, rng) => col.k === 'hoLate' ? (SIDE = col.side || null, sumIn(P.hoDue, type, t, [mStart, addD(nxtR[0], -1)])) : col.k === 'hoRest' ? (SIDE = col.side || null, sumIn(P.hoDue, type, t, [addD(nxtR[1], 1), curEnd])) : col.k === 'new' ? undefined : (SIDE = col.side || null, 0) || col.k === 'ho' ? sumIn(P.hoDue, type, t, rng) : col.k === 'en' ? sumIn(P.enDue, type, t, rng) : null
 const blocksFor = type => [
   { key: 'mtd', cols: mtdCols, title: `MTD · ${fmt(mtdR[0])} – ${fmt(mtdR[1])}   (target = CEO's ${MON} benchmark · handover green met · yellow half · orange started · red nil)`, v: (col, t) => flow(type, col, t, mtdR) },
