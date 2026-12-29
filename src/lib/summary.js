@@ -11,6 +11,20 @@ export const FY_TARGETS = {
   Jaipur: 69, Ahmedabad: 30, Faridabad: 20, Agra: 20, Warangal: 16, Chandigarh: 12, Trivandrum: 11, Sonipat: 10, Panipat: 10,
   Panchkula: 8, Calicut: 8, Vijayawada: 7, Kochi: 5, Kolkata: 5, Mohali: 4, Puducherry: 3,
 }
+/**
+ * Monthly handover targets (QIS) by city, from the QIS acquisition summary sheet (29 Dec 2026).
+ * pa = property acquisition (Franchise + Private together), spp = Strategic Partnerships. The sheet has no SPP target after December.
+ */
+export const HO_TARGETS = {
+  '2026-12': {
+    pa: { Pune: 26, Delhi: 30, Gurugram: 24, Noida: 6, Mumbai: 12, Bengaluru: 43, Hyderabad: 31 }, // 172
+    spp: { Pune: 6, Delhi: 73, Gurugram: 4, Noida: 1, Mumbai: 39, Bengaluru: 11, Hyderabad: 19 }, // 153
+  },
+  // 1–15 Jan (98) + 16–30 Jan (92)
+  '2027-01': { pa: { Pune: 7 + 18, Delhi: 35 + 10, Gurugram: 16, Noida: 6, Mumbai: 28 + 11, Bengaluru: 6 + 26, Hyderabad: 18, Chennai: 9 } }, // 190
+  '2027-02': { pa: { Pune: 26, Delhi: 28, Gurugram: 20, Noida: 21, Mumbai: 34, Bengaluru: 41, Hyderabad: 27, Chennai: 26 } }, // 223
+  '2027-03': { pa: { Pune: 21, Delhi: 26, Gurugram: 8, Noida: 10, Mumbai: 26, Bengaluru: 45, Hyderabad: 35, Chennai: 31 } }, // 202
+}
 /** Open pipeline columns, in the order a site moves. */
 export const PIPE_STAGES = [
   ['Scouted', ['scouting', 'scouted']], ['Feasibility', ['deployment_feasibility']], ['LOI', ['loi_signed']], ['Agreement', ['agreement_signed']],
@@ -122,11 +136,20 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
 
   const target = targetsOn ? Object.entries(FY_TARGETS).filter(([c]) => shownCity(c)).reduce((a, [, n]) => a + n, 0) : 0
 
+  // Handover target of the months picked. null = no target for this view (till today, a stage/owner filter, or months without one).
+  // PA isn't split into Franchise and Private, so it only counts when both are in view.
+  const types = filters.siteType?.length ? filters.siteType : TYPE_ORDER
+  const hoTargetOf = (key, on) => {
+    const sets = on && !till && !bySite ? months.map(m => HO_TARGETS[m]?.[key]).filter(Boolean) : []
+    return sets.length ? sets.flatMap(Object.entries).filter(([c]) => shownCity(c)).reduce((a, [, n]) => a + n, 0) : null
+  }
+  const hoTarget = { pa: hoTargetOf('pa', types.includes('Franchise') && types.includes('Private')), spp: hoTargetOf('spp', types.includes('SPP')), months: months.filter(m => HO_TARGETS[m]) }
+
   // Everything added by hand, by the day it was added, dropped ones included (they are shown apart and never counted)
   const inflow = rows.filter(d => !isBulkImport(d)).map(d => rec(d, addedDay(d)))
 
   return {
-    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, inflow,
+    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, hoTarget, inflow,
     siteTypes: filters.siteType?.length ? TYPE_ORDER.filter(t => filters.siteType.includes(t)) : TYPE_ORDER,
     short: Math.max(0, target - sumQis(energized)),
     team: teamRows({ team, regionOf, filters, months, cur, rec, inM, acq: alive.filter(d => ['Franchise', 'Private'].includes(d.site_type)), hoDay, dropped: dropped.filter(r => ['Franchise', 'Private'].includes(r.type)) }),

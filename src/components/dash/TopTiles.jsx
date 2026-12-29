@@ -1,7 +1,9 @@
 // The top of the Dashboard: a whole-network snapshot that no filter touches, then the month tiles that follow the filters.
 import { Link } from 'react-router-dom'
 import { Num, useDash } from './bits'
+import { fmtNum } from '../../lib/format'
 import { PIPE_STAGES, sumQis, countSites } from '../../lib/summary'
+import { monthsLabel } from '../../lib/months'
 import { REGIONS } from '../../lib/config'
 import { partnerOf, partnerGroup } from '../../lib/ceoReport'
 
@@ -61,11 +63,12 @@ const TH = `${THB} px-2 text-right`, THL = `${THB} px-2 text-left`
 const TD = 'whitespace-nowrap px-2 py-1 text-right text-[13px] tabular-nums'
 
 /** A tile: title and month on the left, the headline number on the right. */
-const Card = ({ title, period, big, bigLabel, children }) => (
+const Card = ({ title, period, big, bigLabel, right, children }) => (
   <section className="card flex flex-col overflow-hidden">
-    <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 px-4 py-2">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-slate-100 px-4 py-2">
       <h3 className="text-sm font-bold text-navy-900">{title}{period && <span className="ml-2 text-xs font-normal text-slate-500">{period}</span>}</h3>
       {big !== undefined && <p className="text-right"><span className="text-xl font-extrabold tabular-nums text-navy-900">{big}</span><span className="ml-1 text-[10px] font-semibold uppercase text-slate-400">{bigLabel}</span></p>}
+      {right}
     </div>
     <div className="flex flex-1 flex-col px-4 py-3">{children}</div>
   </section>
@@ -78,6 +81,19 @@ const TypeLine = ({ recs, title, types }) => (
   </p>
 )
 
+/** The set handover target (always QIS), beside the tile title: total, then property acquisition and SPP. */
+function HoTarget({ t, months }) {
+  if (t.pa === null && t.spp === null) return null
+  const part = t.months.length < months.length ? ` ${monthsLabel(t.months)}` : '' // some months picked have no target
+  return (
+    <p className="flex items-baseline gap-2 whitespace-nowrap text-[11px] text-slate-500" title="Handover target in QIS. PA = Franchise + Private">
+      <span className="font-semibold">Target{part}</span>
+      <span className="text-xl font-extrabold leading-none tabular-nums text-navy-900">{fmtNum((t.pa || 0) + (t.spp || 0))}</span>
+      {[['PA', t.pa], ['SPP', t.spp]].map(([l, n]) => <span key={l}>{l} <b className="tabular-nums text-slate-700">{n === null ? '–' : fmtNum(n)}</b></span>)}
+    </p>
+  )
+}
+
 /** Handover or energization in the months picked: target = done + still to do; week by week (or month by month) below. */
 function FlowTile({ s, k, title, doneLabel, label, months, till }) {
   const p = s.period[k]
@@ -88,12 +104,12 @@ function FlowTile({ s, k, title, doneLabel, label, months, till }) {
   const val = recs => (unit === 'qis' ? sumQis(recs) : countSites(recs))
   const pct = val(target) ? Math.round((100 * val(p.done)) / val(target)) : 0
   const stats = [
-    [till ? 'Done + overdue' : 'Target', target, 'text-navy-900'],
+    [till ? 'Done + overdue' : k === 'ho' ? 'Target pipeline' : 'Target', target, 'text-navy-900'],
     [doneLabel, p.done, 'text-emerald-700'],
     ['Pending', pending, 'text-sky-700'],
   ]
   return (
-    <Card title={title} period={`${label} · ${u}`}>
+    <Card title={title} period={`${label} · ${u}`} right={k === 'ho' && <HoTarget t={s.hoTarget} months={months} />}>
       <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200">
         {stats.map(([l, recs, tone], i) => (
           <div key={l} className={`min-w-0 px-2.5 py-1.5 ${i === 0 ? 'bg-slate-50' : ''}`}>
@@ -108,7 +124,7 @@ function FlowTile({ s, k, title, doneLabel, label, months, till }) {
         {p.missed.length > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700"><Num recs={p.missed} title={`${title} · expected date passed · ${label}`} /> past date</span>}
       </div>
       <div className="mt-2 overflow-hidden rounded-md border border-slate-200"><table className="w-full text-sm">
-        <thead className="bg-slate-50"><tr className="divide-x divide-slate-200 border-b border-slate-200"><th className={THL}>{s.multi ? 'Month' : 'Week'}</th><th className={TH}>Target</th><th className={TH}>Done</th><th className={TH}>Pending</th></tr></thead>
+        <thead className="bg-slate-50"><tr className="divide-x divide-slate-200 border-b border-slate-200"><th className={THL}>{s.multi ? 'Month' : 'Week'}</th><th className={TH}>{k === 'ho' ? <>Target <br className="sm:hidden" />pipeline</> : 'Target'}</th><th className={TH}>Done</th><th className={TH}>Pending</th></tr></thead>
         <tbody className="divide-y divide-slate-200">{s.timeline.map(w => {
           const pend = [...w[k].pending, ...w[k].missed]
           return <tr key={w.key} className={`divide-x divide-slate-200 ${w.now ? 'bg-sky-50/70' : ''}`}>
