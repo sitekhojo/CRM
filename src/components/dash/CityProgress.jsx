@@ -54,7 +54,7 @@ const colsFor = (pa, spp) => {
     { k: 'added', h: pa ? 'Under disn' : 'Survey done', ev: 'added' },
     ...(pa ? [{ k: 'feas', h: 'Under feasibility', ev: 'feas' }, { k: 'loi', h: 'LOI / Agreement', ev: 'loi' }] : []),
     ...(spp ? [{ k: 'applied', h: 'PESO applied', ev: 'pesoApplied' }, { k: 'approved', h: 'PESO approved', ev: 'pesoApproved' }] : []),
-    { k: 'ho', h: 'Handover', ev: 'ho', vsTarget: true },
+    { k: 'ho', h: 'HO’d to Deployment', ev: 'ho', vsTarget: true },
   ]
   return [{ k: 'total', h: 'Scouted', of: mid.map(c => c.k) }, ...mid, { k: 'en', h: 'Energised', ev: 'en', end: true }]
 }
