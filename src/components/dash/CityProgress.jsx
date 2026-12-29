@@ -67,7 +67,7 @@ const HEAD = `${B} bg-sky-100/70 px-1.5 py-1 text-center text-[11px] font-semibo
 
 const tag = d => (d > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : d < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-500')
 
-function Table({ cols, types, ev, evAll, before, targets, period, unit, targetLabel }) {
+function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
   const cell = (c, inPlace, [from, to], src = ev) => once(src[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
   /** { colKey: { n, recs } } for one row */
@@ -102,7 +102,7 @@ function Table({ cols, types, ev, evAll, before, targets, period, unit, targetLa
         <thead>
           <tr>
             <th rowSpan={2} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={2} className={HEAD}>{targetLabel}<br />#QIS</th>
-            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-600">small tag = {dm(before[0])} – {dm(before[1])} · <b className="text-emerald-700">green</b> ahead · <b className="text-red-700">red</b> behind</span>}</th>{cols.filter(c => c.end).map(headCell)}
+            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-600">Number = {nowLabel} · Tag = <b className="text-navy-900">{refLabel}</b> · <b className="text-emerald-700">green</b> ahead, <b className="text-red-700">red</b> behind</span>}</th>{cols.filter(c => c.end).map(headCell)}
           </tr>
           <tr>{cols.filter(c => !c.end).map(headCell)}</tr>
         </thead>
@@ -157,6 +157,9 @@ export default function CityProgress({ s, deals }) {
     ...(single && from <= s.today ? { month: [prev + '-01', to === end ? lastDay(prev) : [prev + to.slice(7), lastDay(prev)].sort()[0]] } : {}),
   }
   const before = refs[ref] || null
+  // In words, for someone seeing the table for the first time
+  const nowLabel = current ? 'this month so far' : monthName(s.months[0], { month: 'long' })
+  const refLabel = !before ? '' : ref === 'week' ? `last week (this month up to ${dm(before[1])})` : `${current ? 'last month' : 'month before'} (${dm(before[0])} – ${dm(before[1])})`
   // Months picked with a gap between them only count the months picked
   const inMonths = useMemo(() => Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, v.filter(r => s.months.includes(r.day.slice(0, 7)))])), [ev, s.months])
   // Property acquisition has one target for Franchise and Private together, so with only one of them ticked there is none to show
@@ -175,7 +178,7 @@ export default function CityProgress({ s, deals }) {
         </div>
         {error && <p className="bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">The stage history could not be loaded, so stage numbers may be missing. Refresh the page.</p>}
         {!moves && !error ? <p className="py-10 text-center text-sm text-slate-400">Loading…</p> : (
-          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
+          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} nowLabel={nowLabel} refLabel={refLabel} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
         )}
       </section>
     </DashCtx.Provider>
