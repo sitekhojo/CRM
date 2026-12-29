@@ -1,6 +1,6 @@
 // City progress for the months picked, in the layout of the weekly CEO email, with Franchise / Private / SPP ticks:
 // target, then what reached each stage in the period (from the stage history), handovers against target, and energised.
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchAll, supabase } from '../../lib/supabase'
 import { isBulkImport } from '../../lib/deals'
 import { fmtNum } from '../../lib/format'
@@ -65,9 +65,10 @@ const heat = (done, target) => (!target ? '' : done >= target ? 'bg-emerald-300 
 const B = 'border border-slate-300'
 const HEAD = `${B} bg-sky-100/70 px-1.5 py-1 text-center text-[11px] font-semibold leading-tight text-navy-900`
 
-const tag = d => (d > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : d < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-500')
+/** Colour of a reference figure: green = this month is ahead of it, red = behind. */
+const tone = d => (d > 0 ? 'text-emerald-700' : d < 0 ? 'text-red-600' : 'text-slate-500')
 
-function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, targets, period, unit, targetLabel }) {
+function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, refNote, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
   const cell = (c, inPlace, [from, to], src = ev) => once(src[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
   /** { colKey: { n, recs } } for one row */
@@ -82,38 +83,38 @@ function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, targets, pe
     .map(([name, test, target]) => ({ name, target, x: line(test, period), was: before && line(test, before, evAll) })).filter(r => r.target || cols.some(c => r.x[c.k].recs.length))
   const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
-  const headCell = c => <th key={c.k} rowSpan={c.end ? 2 : 1} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
-  /** The reference figure as a small tag beside the number: green = ahead of it, red = behind. Opens its own sites. */
-  const was = (c, r, who) => {
-    const w = r.was?.[c.k]
-    if (!w || (!w.n && !r.x[c.k].n)) return null
-    const cls = `ml-1 inline-block rounded border px-1 text-[10px] font-semibold leading-[14px] ${tag(r.x[c.k].n - w.n)}`
-    return w.n ? <Total n={w.n} recs={w.recs} className={cls} title={`City progress · ${c.h} · ${who} · ${dm(before[0])} – ${dm(before[1])}`} /> : <span className={cls}>0</span>
+  const span = before ? 2 : 1
+  const headCell = c => <th key={c.k} colSpan={span} rowSpan={c.end ? 2 : 1} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
+  const SUB = `${B} px-0.5 py-0.5 text-center text-[10px] font-semibold leading-tight`
+  /** The reference column: its own cell beside this month's. Opens its own sites. */
+  const was = (c, r, who, bold = '') => {
+    const w = r.was[c.k], n = r.x[c.k].n
+    return <td className={`${B} bg-slate-50 px-1 text-center ${bold} ${tone(n - w.n)}`}>{w.n ? <Total n={w.n} recs={w.recs} title={`City progress · ${c.h} · ${who} · ${dm(before[0])} – ${dm(before[1])}`} /> : n ? '0' : null}</td>
   }
-  const now = (c, r, who) => {
+  const number = (c, r, who) => {
     const { n, recs } = r.x[c.k]
     // A total can differ from the QIS of its list (sites in two stages), so it prints its own number and opens the list
     return c.of ? !n && r.was?.[c.k].n ? '0' : <Total n={n} recs={recs} title={`City progress · all stages, each site once · ${who}`} /> : <Num recs={recs} title={`City progress · ${c.h} · ${who}`} zero={c.vsTarget && r.target ? <span className="text-white">0</span> : r.was?.[c.k].n ? <span className="text-slate-700">0</span> : ''} />
   }
-  const number = (c, r, who) => <span className="whitespace-nowrap">{now(c, r, who)}{was(c, r, who)}</span>
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full border-collapse text-xs tabular-nums">
         <thead>
           <tr>
-            <th rowSpan={2} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={2} className={HEAD}>{targetLabel}<br />#QIS</th>
-            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-600">Number = {nowLabel} · Tag = <b className="text-navy-900">{refLabel}</b> · <b className="text-emerald-700">green</b> ahead, <b className="text-red-700">red</b> behind</span>}</th>{cols.filter(c => c.end).map(headCell)}
+            <th rowSpan={1 + span} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={1 + span} className={HEAD}>{targetLabel}<br />#QIS</th>
+            <th colSpan={span * cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-600">{refNote} · <b className="text-emerald-700">green</b> = now ahead, <b className="text-red-600">red</b> = now behind</span>}</th>{cols.filter(c => c.end).map(headCell)}
           </tr>
           <tr>{cols.filter(c => !c.end).map(headCell)}</tr>
+          {before && <tr>{cols.map(c => <Fragment key={c.k}><th className={`${SUB} bg-white text-navy-900`}>{nowLabel}</th><th className={`${SUB} bg-slate-100 text-slate-600`}>{refLabel}</th></Fragment>)}</tr>}
         </thead>
         <tbody>
           <tr className="border-b-2 border-slate-500 bg-slate-100 font-bold">
             <td className={`${B} px-2 py-1 text-left`}>Total</td>
             <td className={`${B} bg-amber-100 px-1 text-center`}>{total.target ? fmtNum(total.target) : '–'}</td>
             {cols.map(c => (
-              <td key={c.k} className={`${B} px-1 text-center leading-tight ${c.vsTarget ? heat(total.x[c.k].qis, total.target) : c.of ? 'bg-emerald-200' : ''}`}>
+              <Fragment key={c.k}><td className={`${B} px-1 text-center leading-tight ${c.vsTarget ? heat(total.x[c.k].qis, total.target) : c.of ? 'bg-emerald-200' : ''}`}>
                 {number(c, total, 'all cities')}
-              </td>
+              </td>{before && was(c, total, 'all cities')}</Fragment>
             ))}
           </tr>
           {rows.map(r => (
@@ -122,12 +123,12 @@ function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, targets, pe
               <td className={`${B} bg-amber-50 px-1 text-center font-semibold`}>{r.target ? fmtNum(r.target) : ''}</td>
               {cols.map(c => {
                 const { n, qis } = r.x[c.k], bar = !c.of && !c.vsTarget && n > 0
-                return <td key={c.k} className={`${B} px-1 text-center ${c.of ? 'bg-emerald-100 font-semibold' : c.vsTarget ? `font-semibold ${heat(qis, r.target)}` : ''}`}
-                  style={bar ? { background: `linear-gradient(90deg, #7ba7dc, #dbe8f7) no-repeat 0 / ${Math.max(6, Math.round((100 * n) / max[c.k]))}% 100%` } : undefined}>{number(c, r, r.name)}</td>
+                return <Fragment key={c.k}><td className={`${B} px-1 text-center ${c.of ? 'bg-emerald-100 font-semibold' : c.vsTarget ? `font-semibold ${heat(qis, r.target)}` : ''}`}
+                  style={bar ? { background: `linear-gradient(90deg, #7ba7dc, #dbe8f7) no-repeat 0 / ${Math.max(6, Math.round((100 * n) / max[c.k]))}% 100%` } : undefined}>{number(c, r, r.name)}</td>{before && was(c, r, r.name)}</Fragment>
               })}
             </tr>
           ))}
-          {!rows.length && <tr><td colSpan={cols.length + 2} className={`${B} py-6 text-center text-slate-400`}>Nothing in this period.</td></tr>}
+          {!rows.length && <tr><td colSpan={span * cols.length + 2} className={`${B} py-6 text-center text-slate-400`}>Nothing in this period.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -157,9 +158,10 @@ export default function CityProgress({ s, deals }) {
     ...(single && from <= s.today ? { month: [prev + '-01', lastDay(prev)] } : {}),
   }
   const before = refs[ref] || null
-  // In words, for someone seeing the table for the first time
-  const nowLabel = current ? 'this month so far' : monthName(s.months[0], { month: 'long' })
-  const refLabel = !before ? '' : ref === 'week' ? `last week (this month up to ${dm(before[1])})` : `${current ? 'last month' : 'the month before'} (full ${monthName(prev, { month: 'long' })})`
+  // Column names in words, for someone seeing the table for the first time
+  const nowLabel = current ? 'This month' : monthName(s.months[0], { month: 'short' })
+  const refLabel = ref === 'week' ? 'Last week' : current ? 'Last month' : monthName(prev, { month: 'short' })
+  const refNote = !before ? '' : ref === 'week' ? `Last week = this month up to ${dm(before[1])}` : `${refLabel} = full ${monthName(prev, { month: 'long' })}`
   // Months picked with a gap between them only count the months picked
   const inMonths = useMemo(() => Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, v.filter(r => s.months.includes(r.day.slice(0, 7)))])), [ev, s.months])
   // Property acquisition has one target for Franchise and Private together, so with only one of them ticked there is none to show
@@ -178,7 +180,7 @@ export default function CityProgress({ s, deals }) {
         </div>
         {error && <p className="bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">The stage history could not be loaded, so stage numbers may be missing. Refresh the page.</p>}
         {!moves && !error ? <p className="py-10 text-center text-sm text-slate-400">Loading…</p> : (
-          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} nowLabel={nowLabel} refLabel={refLabel} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
+          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} nowLabel={nowLabel} refLabel={refLabel} refNote={refNote} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
         )}
       </section>
     </DashCtx.Provider>
