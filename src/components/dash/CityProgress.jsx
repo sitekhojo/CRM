@@ -65,6 +65,8 @@ const heat = (done, target) => (!target ? '' : done >= target ? 'bg-emerald-300 
 const B = 'border border-slate-300'
 const HEAD = `${B} bg-sky-100/70 px-1.5 py-1 text-center text-[11px] font-semibold leading-tight text-navy-900`
 
+const tag = d => (d > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : d < 0 ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 bg-white text-slate-500')
+
 function Table({ cols, types, ev, evAll, before, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
   const cell = (c, inPlace, [from, to], src = ev) => once(src[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
@@ -81,11 +83,11 @@ function Table({ cols, types, ev, evAll, before, targets, period, unit, targetLa
   const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const headCell = c => <th key={c.k} rowSpan={c.end ? 2 : 1} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
-  /** The reference figure, small and grey beside the number. Opens its own sites. */
+  /** The reference figure as a small tag beside the number: green = ahead of it, red = behind. Opens its own sites. */
   const was = (c, r, who) => {
     const w = r.was?.[c.k]
     if (!w || (!w.n && !r.x[c.k].n)) return null
-    const cls = 'ml-1.5 text-[10px] font-medium leading-none opacity-65'
+    const cls = `ml-1 inline-block rounded border px-1 text-[10px] font-semibold leading-[14px] ${tag(r.x[c.k].n - w.n)}`
     return w.n ? <Total n={w.n} recs={w.recs} className={cls} title={`City progress · ${c.h} · ${who} · ${dm(before[0])} – ${dm(before[1])}`} /> : <span className={cls}>0</span>
   }
   const now = (c, r, who) => {
@@ -100,7 +102,7 @@ function Table({ cols, types, ev, evAll, before, targets, period, unit, targetLa
         <thead>
           <tr>
             <th rowSpan={2} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={2} className={HEAD}>{targetLabel}<br />#QIS</th>
-            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-500">small grey = {dm(before[0])} – {dm(before[1])}</span>}</th>{cols.filter(c => c.end).map(headCell)}
+            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-600">small tag = {dm(before[0])} – {dm(before[1])} · <b className="text-emerald-700">green</b> ahead · <b className="text-red-700">red</b> behind</span>}</th>{cols.filter(c => c.end).map(headCell)}
           </tr>
           <tr>{cols.filter(c => !c.end).map(headCell)}</tr>
         </thead>
