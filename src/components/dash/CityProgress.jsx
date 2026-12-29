@@ -57,7 +57,7 @@ const colsFor = (pa, spp) => {
     ...(spp ? [{ k: 'applied', h: 'PESO applied', ev: 'pesoApplied' }, { k: 'approved', h: 'PESO approved', ev: 'pesoApproved' }] : []),
     { k: 'ho', h: 'HO’d to Deployment', ev: 'ho', vsTarget: true },
   ]
-  return [{ k: 'total', h: 'Scouted', of: mid.map(c => c.k) }, ...mid, { k: 'en', h: 'Energised', ev: 'en', end: true }]
+  return [{ k: 'total', h: 'Scouted', of: mid.map(c => c.k) }, ...mid, { k: 'en', h: 'Energised', ev: 'en' }]
 }
 
 /** Handover against target: green met, yellow half, orange started, red nil. */
@@ -84,7 +84,7 @@ function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, refNote, ta
   const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const span = before ? 2 : 1
-  const headCell = c => <th key={c.k} colSpan={span} rowSpan={c.end ? 2 : 1} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
+  const headCell = c => <th key={c.k} colSpan={span} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
   const SUB = `${B} px-0.5 py-0.5 text-center text-[10px] font-semibold leading-tight`
   /** The reference column: its own cell beside this month's. Opens its own sites. */
   const was = (c, r, who, bold = '') => {
@@ -101,11 +101,10 @@ function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, refNote, ta
       <table className="w-full border-collapse text-xs tabular-nums">
         <thead>
           <tr>
-            <th rowSpan={1 + span} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={1 + span} className={HEAD}>{targetLabel}<br />#QIS</th>
-            <th colSpan={span * cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-600">{refNote} · <b className="text-emerald-700">green</b> = now ahead, <b className="text-red-600">red</b> = now behind</span>}</th>{cols.filter(c => c.end).map(headCell)}
+            <th rowSpan={span} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={span} className={HEAD}>{targetLabel}<br />#QIS</th>
+            {cols.map(headCell)}
           </tr>
-          <tr>{cols.filter(c => !c.end).map(headCell)}</tr>
-          {before && <tr>{cols.map(c => <Fragment key={c.k}><th className={`${SUB} bg-white text-navy-900`}>{nowLabel}</th><th className={`${SUB} bg-slate-100 text-slate-600`}>{refLabel}</th></Fragment>)}</tr>}
+          {before && <tr>{cols.map(c => <Fragment key={c.k}><th className={`${SUB} bg-white text-navy-900`}>{nowLabel}</th><th className={`${SUB} bg-slate-100 text-slate-600`} title={refNote}>{refLabel}</th></Fragment>)}</tr>}
         </thead>
         <tbody>
           <tr className="border-b-2 border-slate-500 bg-slate-100 font-bold">
