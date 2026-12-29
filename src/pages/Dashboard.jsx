@@ -45,7 +45,7 @@ export default function Dashboard() {
   const all = useMemo(() => (deals && ready && network ? buildSummary({ deals, network, stages, cities, team, filters: EMPTY_FILTERS, months: TILL }) : null), [deals, ready, network, stages, cities, team])
   const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters: f, months }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])), stageName: Object.fromEntries(stages.map(x => [String(x.id), x.name])) } : null),
     [deals, ready, network, stages, cities, team, f, months])
-  // The MoM tables have their own Franchise / Private / SPP ticks, so they get every site type whatever the filter above says
+  // City progress and the MoM tables have their own Franchise / Private / SPP ticks, so they get every site type whatever the filter above says
   const sMom = useMemo(() => (!s ? null : !f.siteType?.length ? s : { ...buildSummary({ deals, network, stages, cities, team, filters: { ...f, siteType: [] }, months }), stageKey: s.stageKey, stageName: s.stageName }),
     [s, f, deals, network, stages, cities, team, months])
   if (loading || !s || !all) return <PageLoader />
@@ -73,7 +73,7 @@ export default function Dashboard() {
         </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} compact />
 
         <MonthTiles s={s} label={label} months={months} till={till} />
-        <CityProgress s={s} deals={deals} />
+        <CityProgress s={sMom} deals={deals} />
         <MomSection s={sMom} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
