@@ -19,6 +19,7 @@ import MultiSelect from '../components/MultiSelect'
 import { X } from 'lucide-react'
 import { DashCtx, Num, Section, Switch } from '../components/dash/bits'
 import { PipelineTables } from '../components/dash/CeoTables'
+import CityProgress from '../components/dash/CityProgress'
 import MomSection from '../components/dash/MomSection'
 import EmailReport from '../components/dash/EmailReport'
 import { Snapshot, MonthTiles } from '../components/dash/TopTiles'
@@ -72,6 +73,7 @@ export default function Dashboard() {
         </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} compact />
 
         <MonthTiles s={s} label={label} months={months} till={till} />
+        <CityProgress s={s} deals={deals} />
         <MomSection s={sMom} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
