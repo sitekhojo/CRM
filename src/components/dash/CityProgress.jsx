@@ -14,7 +14,6 @@ const CITIES = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune', 'Bengaluru', 'Hy
 const PA = ['Franchise', 'Private']
 const isIocl = r => sppTypeOf(r.deal) === 'IOCL' // same rule as the SPP list, hand-picked types included
 const once = recs => { const seen = new Set(); return recs.filter(r => !seen.has(r.site) && seen.add(r.site)) }
-const addDays = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return isoDay(t) }
 const dm = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 /** Stage moves of every site, oldest first. Loaded again whenever the sites are. */
@@ -69,9 +68,9 @@ const SPP_COLS = [
 /** Handover against target: green met, yellow half, orange started, red nil. */
 const heat = (done, target) => (!target ? '' : done >= target ? 'bg-emerald-300 text-emerald-950' : done >= target / 2 ? 'bg-amber-200 text-amber-900' : done > 0 ? 'bg-orange-300 text-orange-950' : 'bg-red-400 text-white')
 const B = 'border border-slate-300'
-const HEAD = `${B} bg-sky-100/70 px-0.5 py-1.5 text-center text-[10.5px] font-semibold leading-tight text-navy-900`
+const HEAD = `${B} bg-sky-100/70 px-px py-1.5 text-center text-[9.5px] font-semibold leading-tight min-[1400px]:px-0.5 min-[1400px]:text-[11px] text-navy-900`
 
-function TeamTable({ title, cols, types, ev, targets, period, week, unit, targetLabel }) {
+function TeamTable({ title, cols, types, ev, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
   const cell = (c, inPlace, [from, to]) => once(ev[c.ev].filter(r => types.includes(r.type) && inPlace(r) && (!c.test || c.test(r)) && r.day >= from && r.day <= to))
   /** { colKey: { n, recs } } for one row */
@@ -82,9 +81,9 @@ function TeamTable({ title, cols, types, ev, targets, period, week, unit, target
     return x
   }
   const other = r => !CITIES.includes(r.city)
-  const rows = [...CITIES.map(c => [c, r => r.city === c, targets?.[c] || 0]), ['Other cities', other, targets ? Object.entries(targets).reduce((a, [c, n]) => a + (CITIES.includes(c) ? 0 : n), 0) : 0]]
+  const rows = [...CITIES.map(c => [c, r => r.city === c, targets?.[c] || 0]), ['Others', other, targets ? Object.entries(targets).reduce((a, [c, n]) => a + (CITIES.includes(c) ? 0 : n), 0) : 0]]
     .map(([name, test, target]) => ({ name, target, x: line(test, period) })).filter(r => r.target || cols.some(c => r.x[c.k].recs.length))
-  const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), up: week && line(() => true, week) }
+  const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const grouped = cols.some(c => c.g)
   const groups = cols.reduce((a, c) => { const l = a[a.length - 1]; if (l && l.g === c.g) l.n++; else a.push({ g: c.g, n: 1 }); return a }, [])
@@ -97,7 +96,7 @@ function TeamTable({ title, cols, types, ev, targets, period, week, unit, target
   }
   return (
     <div className="min-w-0 overflow-x-auto">
-      <table className="w-full border-collapse text-[12.5px] tabular-nums">
+      <table className="w-full border-collapse text-[11.5px] tabular-nums min-[1400px]:text-[13px]">
         <thead>
           <tr><th colSpan={cols.length + 2} className="border border-slate-900 bg-slate-900 px-3 py-1.5 text-left text-sm font-bold text-white">{title} <span className="font-semibold text-slate-300">(#{unit === 'sites' ? 'sites' : 'QIS'})</span></th></tr>
           <tr>
@@ -114,7 +113,6 @@ function TeamTable({ title, cols, types, ev, targets, period, week, unit, target
             {cols.map(c => (
               <td key={c.k} className={`${B} px-1 text-center leading-tight ${c.vsTarget ? heat(total.x[c.k].qis, total.target) : c.of ? 'bg-emerald-200' : ''}`}>
                 {number(c, total, 'all cities')}
-                {total.up?.[c.k].n > 0 && c.k !== 'en' && <span className={`block whitespace-nowrap text-[11px] font-semibold ${c.vsTarget ? '' : 'text-emerald-700'}`} title={`Last week, ${dm(week[0])} – ${dm(week[1])}`}>▲ {fmtNum(total.up[c.k].n)}</span>}
               </td>
             ))}
           </tr>
@@ -152,26 +150,22 @@ export default function CityProgress({ s, deals }) {
   const to = end > s.today ? s.today : end
   // Months picked with a gap between them only count the months picked
   const inMonths = useMemo(() => Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, v.filter(r => s.months.includes(r.day.slice(0, 7)))])), [ev, s.months])
-  // ▲ = the last full Monday–Sunday week, the part inside this month
-  const monday = addDays(s.today, -((new Date(s.today + 'T12:00:00').getDay() + 6) % 7))
-  const wk = [addDays(monday, -7), addDays(monday, -1)]
-  const week = current && wk[1] >= from ? [wk[0] < from ? from : wk[0], wk[1]] : null
   const t = s.hoCity
   const pa = PA.filter(x => s.siteTypes.includes(x)), spp = s.siteTypes.includes('SPP')
-  const targetLabel = single ? `${monthName(s.months[0], { month: 'long' })} target` : 'Target'
-  const common = { ev: inMonths, period: [from, to], week, unit, targetLabel }
+  const targetLabel = single ? `${monthName(s.months[0], { month: 'short' }).replace(/ .*/, '')} target` : 'Target'
+  const common = { ev: inMonths, period: [from, to], unit, targetLabel }
   const contiguous = s.months.every((m, i) => !i || m === addMonths(s.months[i - 1], 1))
   return (
     <DashCtx.Provider value={{ ...ctx, unit }}>
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 px-4 py-2.5">
           <h2 className="font-bold text-navy-900">City progress</h2>
-          <span className="text-xs text-slate-500">{from > s.today ? monthsLabel(s.months) : contiguous ? `${current ? 'MTD · ' : ''}${dm(from)} – ${dm(to)}` : monthsLabel(s.months)}{week && <> · <b className="text-emerald-700">▲</b> last week, {dm(week[0])} – {dm(week[1])}</>}</span>
+          <span className="text-xs text-slate-500">{from > s.today ? monthsLabel(s.months) : contiguous ? `${current ? 'MTD · ' : ''}${dm(from)} – ${dm(to)}` : monthsLabel(s.months)}</span>
           <div className="ml-auto print:hidden"><Switch value={unit} onChange={setUnit} options={[['qis', 'QIS level'], ['sites', 'Site level']]} /></div>
         </div>
         {error && <p className="bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">The stage history could not be loaded, so stage numbers may be missing. Refresh the page.</p>}
         {!moves && !error ? <p className="py-10 text-center text-sm text-slate-400">Loading…</p> : (
-          <div className={`grid items-start gap-3 p-2 ${pa.length && spp ? 'min-[1400px]:grid-cols-[4fr_5fr]' : ''}`}>
+          <div className={`grid items-start gap-2 p-2 ${pa.length && spp ? 'lg:grid-cols-[43fr_54fr]' : ''}`}>
             {pa.length > 0 && <TeamTable {...common} title="Property acquisition" cols={PA_COLS} types={pa} targets={t.pa} />}
             {spp && <TeamTable {...common} title="Strategic partnerships (SPP)" cols={SPP_COLS} types={['SPP']} targets={t.spp} />}
           </div>
