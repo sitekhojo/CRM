@@ -149,17 +149,17 @@ export default function CityProgress({ s, deals }) {
   const from = s.months[0] + '-01', end = lastDay(s.months[s.months.length - 1])
   const single = s.months.length === 1, current = single && s.months[0] === s.cur
   const to = end > s.today ? s.today : end
-  // Reference figures: this table a week ago, or the same days of the month before (the whole month once the month picked is over)
+  // Reference figures: this table a week ago, or the whole of the month before
   const [ref, setRef] = useSessionState('dash:progress:ref', 'month')
   const weekAgo = addDays(s.today, -7), prev = addMonths(s.months[0], -1)
   const refs = {
     ...(current && weekAgo >= from ? { week: [from, weekAgo] } : {}),
-    ...(single && from <= s.today ? { month: [prev + '-01', to === end ? lastDay(prev) : [prev + to.slice(7), lastDay(prev)].sort()[0]] } : {}),
+    ...(single && from <= s.today ? { month: [prev + '-01', lastDay(prev)] } : {}),
   }
   const before = refs[ref] || null
   // In words, for someone seeing the table for the first time
   const nowLabel = current ? 'this month so far' : monthName(s.months[0], { month: 'long' })
-  const refLabel = !before ? '' : ref === 'week' ? `last week (this month up to ${dm(before[1])})` : `${current ? 'last month' : 'month before'} (${dm(before[0])} – ${dm(before[1])})`
+  const refLabel = !before ? '' : ref === 'week' ? `last week (this month up to ${dm(before[1])})` : `${current ? 'last month' : 'the month before'} (full ${monthName(prev, { month: 'long' })})`
   // Months picked with a gap between them only count the months picked
   const inMonths = useMemo(() => Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, v.filter(r => s.months.includes(r.day.slice(0, 7)))])), [ev, s.months])
   // Property acquisition has one target for Franchise and Private together, so with only one of them ticked there is none to show
