@@ -11,6 +11,7 @@ import { DashCtx, Num, Switch, useDash, useTypeTicks } from './bits'
 
 const CITIES = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad', 'Chennai']
 const PA = ['Franchise', 'Private']
+const addDays = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return isoDay(t) }
 const once = recs => { const seen = new Set(); return recs.filter(r => !seen.has(r.site) && seen.add(r.site)) }
 const dm = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
@@ -64,34 +65,42 @@ const heat = (done, target) => (!target ? '' : done >= target ? 'bg-emerald-300 
 const B = 'border border-slate-300'
 const HEAD = `${B} bg-sky-100/70 px-1.5 py-1 text-center text-[11px] font-semibold leading-tight text-navy-900`
 
-function Table({ cols, types, ev, targets, period, unit, targetLabel }) {
+function Table({ cols, types, ev, evAll, before, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
-  const cell = (c, inPlace, [from, to]) => once(ev[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
+  const cell = (c, inPlace, [from, to], src = ev) => once(src[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
   /** { colKey: { n, recs } } for one row */
-  const line = (inPlace, range) => {
+  const line = (inPlace, range, src) => {
     const x = {}
-    for (const c of cols) if (c.ev) { const recs = cell(c, inPlace, range); x[c.k] = { recs, n: val(recs), qis: sumQis(recs) } }
+    for (const c of cols) if (c.ev) { const recs = cell(c, inPlace, range, src); x[c.k] = { recs, n: val(recs), qis: sumQis(recs) } }
     for (const c of cols) if (c.of) x[c.k] = { recs: once(c.of.flatMap(k => x[k].recs)), n: c.of.reduce((a, k) => a + x[k].n, 0) }
     return x
   }
   const other = r => !CITIES.includes(r.city)
   const rows = [...CITIES.map(c => [c, r => r.city === c, targets?.[c] || 0]), ['Others', other, targets ? Object.entries(targets).reduce((a, [c, n]) => a + (CITIES.includes(c) ? 0 : n), 0) : 0]]
-    .map(([name, test, target]) => ({ name, target, x: line(test, period) })).filter(r => r.target || cols.some(c => r.x[c.k].recs.length))
-  const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period) }
+    .map(([name, test, target]) => ({ name, target, x: line(test, period), was: before && line(test, before, evAll) })).filter(r => r.target || cols.some(c => r.x[c.k].recs.length))
+  const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const headCell = c => <th key={c.k} rowSpan={c.end ? 2 : 1} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
-  const number = (c, r, who) => {
+  /** The reference figure, small and grey beside the number. Opens its own sites. */
+  const was = (c, r, who) => {
+    const w = r.was?.[c.k]
+    if (!w || (!w.n && !r.x[c.k].n)) return null
+    const cls = 'ml-1.5 text-[10px] font-medium leading-none opacity-65'
+    return w.n ? <Total n={w.n} recs={w.recs} className={cls} title={`City progress · ${c.h} · ${who} · ${dm(before[0])} – ${dm(before[1])}`} /> : <span className={cls}>0</span>
+  }
+  const now = (c, r, who) => {
     const { n, recs } = r.x[c.k]
     // A total can differ from the QIS of its list (sites in two stages), so it prints its own number and opens the list
-    return c.of ? <Total n={n} recs={recs} title={`City progress · all stages, each site once · ${who}`} /> : <Num recs={recs} title={`City progress · ${c.h} · ${who}`} zero={c.vsTarget && r.target ? <span className="text-white">0</span> : ''} />
+    return c.of ? !n && r.was?.[c.k].n ? '0' : <Total n={n} recs={recs} title={`City progress · all stages, each site once · ${who}`} /> : <Num recs={recs} title={`City progress · ${c.h} · ${who}`} zero={c.vsTarget && r.target ? <span className="text-white">0</span> : r.was?.[c.k].n ? <span className="text-slate-700">0</span> : ''} />
   }
+  const number = (c, r, who) => <span className="whitespace-nowrap">{now(c, r, who)}{was(c, r, who)}</span>
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full border-collapse text-xs tabular-nums">
         <thead>
           <tr>
             <th rowSpan={2} className={`${HEAD} !px-2 !text-left`}>City</th><th rowSpan={2} className={HEAD}>{targetLabel}<br />#QIS</th>
-            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover</th>{cols.filter(c => c.end).map(headCell)}
+            <th colSpan={cols.filter(c => !c.end).length} className={HEAD}>Scouted → Handover{before && <span className="ml-2 font-normal text-slate-500">small grey = {dm(before[0])} – {dm(before[1])}</span>}</th>{cols.filter(c => c.end).map(headCell)}
           </tr>
           <tr>{cols.filter(c => !c.end).map(headCell)}</tr>
         </thead>
@@ -123,9 +132,9 @@ function Table({ cols, types, ev, targets, period, unit, targetLabel }) {
   )
 }
 
-function Total({ n, recs, title }) {
+function Total({ n, recs, title, className = '' }) {
   const { open } = useDash()
-  return n ? <button type="button" title="Click to see the sites" className="decoration-dotted underline-offset-4 hover:underline" onClick={() => open(title, recs)}>{fmtNum(n)}</button> : null
+  return n ? <button type="button" title="Click to see the sites" className={`decoration-dotted underline-offset-4 hover:underline ${className}`} onClick={() => open(title, recs)}>{fmtNum(n)}</button> : null
 }
 
 /** One table for the site types ticked, with its own QIS / Sites switch. */
@@ -138,6 +147,14 @@ export default function CityProgress({ s, deals }) {
   const from = s.months[0] + '-01', end = lastDay(s.months[s.months.length - 1])
   const single = s.months.length === 1, current = single && s.months[0] === s.cur
   const to = end > s.today ? s.today : end
+  // Reference figures: this table a week ago, or the same days of the month before (the whole month once the month picked is over)
+  const [ref, setRef] = useSessionState('dash:progress:ref', 'month')
+  const weekAgo = addDays(s.today, -7), prev = addMonths(s.months[0], -1)
+  const refs = {
+    ...(current && weekAgo >= from ? { week: [from, weekAgo] } : {}),
+    ...(single && from <= s.today ? { month: [prev + '-01', to === end ? lastDay(prev) : [prev + to.slice(7), lastDay(prev)].sort()[0]] } : {}),
+  }
+  const before = refs[ref] || null
   // Months picked with a gap between them only count the months picked
   const inMonths = useMemo(() => Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, v.filter(r => s.months.includes(r.day.slice(0, 7)))])), [ev, s.months])
   // Property acquisition has one target for Franchise and Private together, so with only one of them ticked there is none to show
@@ -152,11 +169,11 @@ export default function CityProgress({ s, deals }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 px-3 py-2">
           <h2 className="text-sm font-bold text-navy-900">City progress</h2>
           <span className="text-xs text-slate-500">{from > s.today ? monthsLabel(s.months) : contiguous ? `${current ? 'MTD · ' : ''}${dm(from)} – ${dm(to)}` : monthsLabel(s.months)}</span>
-          <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">{ticks}<Switch value={unit} onChange={setUnit} options={[['qis', 'QIS level'], ['sites', 'Site level']]} /></div>
+          <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">{ticks}{Object.keys(refs).length > 0 && <Switch value={before ? ref : 'off'} onChange={setRef} options={[...(refs.week ? [['week', 'Last week']] : []), ...(refs.month ? [['month', 'Last month']] : []), ['off', 'Off']]} />}<Switch value={unit} onChange={setUnit} options={[['qis', 'QIS'], ['sites', 'Sites']]} /></div>
         </div>
         {error && <p className="bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">The stage history could not be loaded, so stage numbers may be missing. Refresh the page.</p>}
         {!moves && !error ? <p className="py-10 text-center text-sm text-slate-400">Loading…</p> : (
-          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
+          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
         )}
       </section>
     </DashCtx.Provider>
