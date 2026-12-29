@@ -31,3 +31,8 @@ body { @apply bg-slate-50 text-slate-800 antialiased }
 
 .leaflet-container { font: inherit; z-index: 0; }
 .leaflet-popup-content { margin: 12px 14px; }
+
+/* The camel on the account tile blinks now and then */
+.camel-eye { transform-box: fill-box; transform-origin: center; animation: camel-blink 5s infinite; }
+@keyframes camel-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+@media (prefers-reduced-motion: reduce) { .camel-eye { animation: none; } }

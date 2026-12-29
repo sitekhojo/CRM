@@ -6,6 +6,7 @@ import { logOpen } from '../lib/logins'
 import { runFullBackup, fetchLastBackup, daysSince, BACKUP_DUE_DAYS } from '../lib/backup'
 import { supabase, errMsg } from '../lib/supabase'
 import { Modal, Field, useToast } from './ui'
+import Camel from './Camel'
 
 const NAV = [
   { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -55,6 +56,7 @@ export default function AppLayout() {
           {ADMIN_NAV.map(link)}
         </>}
       </nav>
+      {isAdmin && <Camel className="-mb-[17px] ml-3 hidden h-14 w-20 shrink-0 [@media(min-height:625px)]:block [@media(min-height:652px)]:h-20 [@media(min-height:652px)]:w-28" />}
       <div className="mt-4 rounded-lg bg-white/5 p-3">
         <p className="truncate text-sm font-semibold text-white">{profile?.full_name}</p>
         <p className="truncate text-xs text-slate-400">{profile?.email}</p>
