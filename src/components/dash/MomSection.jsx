@@ -1,10 +1,11 @@
 // Month-on-month handovers and energisations against target, by city group, with the overdue sites and who owns them.
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addMonths, monthName } from '../../lib/months'
 import { FY_TARGETS, countSites, sumQis } from '../../lib/summary'
 import { fmtNum } from '../../lib/format'
-import { Num, PlusBox, Section, useDash, useTypeTicks } from './bits'
+import { useSessionState } from '../../lib/session'
+import { DashCtx, Num, PlusBox, Section, Switch, useDash, useTypeTicks } from './bits'
 import { SiteTypeChip } from '../Forecast'
 import EditCell from '../EditCell'
 import TargetCell from './TargetCell'
@@ -36,7 +37,11 @@ function groupsFor(cities) {
  */
 function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTargets }) {
   const [s, ticks, types] = useTypeTicks(page, `mom:${k}`)
-  const { unit } = useDash()
+  // Its own QIS / Sites switch. The switch at the top of the page still sets every table; this one then changes only this table
+  const ctx = useDash()
+  const [own, setOwn] = useSessionState(`dash:mom:${k}:unit`, null)
+  const unit = own?.page === ctx.unit ? own.unit : ctx.unit
+  useEffect(() => { if (own && own.page !== ctx.unit) setOwn(null) }, [ctx.unit]) // eslint-disable-line
   const [open, setOpen] = useState({})
   const [late, setLate] = useState(null) // { label, test } — the list is rebuilt from the latest data, so a changed date drops out
   const today = s.today
@@ -109,7 +114,7 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
   const shown = groups.filter(g => g.fixed || [...done, ...todo].some(r => g.test(r.city)))
   const all = { test: () => true }
   return (
-    <Section title={title} note={`${unit === 'qis' ? 'QIS' : 'Sites'} · ${ho ? 'target, pipeline and achieved' : 'target vs actual by month'} · deadline missed should be 0`} right={ticks}>
+    <DashCtx.Provider value={{ ...ctx, unit }}><Section title={title} note={`${unit === 'qis' ? 'QIS' : 'Sites'} · ${ho ? 'target, pipeline and achieved' : 'target vs actual by month'} · deadline missed should be 0`} right={<span className="flex flex-wrap items-center justify-end gap-2">{ticks}<span className="print:hidden"><Switch value={unit} onChange={v => setOwn({ page: ctx.unit, unit: v })} options={[['qis', 'QIS'], ['sites', 'Sites']]} /></span></span>}>
       <div className="overflow-x-auto"><table className="min-w-full text-sm">
         <thead>
           <tr className="bg-slate-50">
@@ -147,7 +152,7 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
       </table></div>
       <p className="border-t border-slate-100 px-4 py-1.5 text-[11px] text-slate-500">{ho ? <>{edit ? 'Click a city’s target to change it (open NCR for its cities). ' : ''}Pipeline = handed over in the month + still open with the committed handover date in it. </> : <>Tgt = done in the month + still open with the committed {what} date in it. <span className="text-emerald-700">Green</span> = target met, <span className="text-red-600">red</span> = month closed short. </>}Click a red deadline-missed number for the sites and owners.</p>
       {late && <LateList title={title} what={what} field={k === 'ho' ? 'expected_ho' : 'expected_en'} late={{ ...late, recs: missed.filter(r => late.test(r.city)) }} today={today} onClose={() => setLate(null)} />}
-    </Section>
+    </Section></DashCtx.Provider>
   )
 }
 
