@@ -130,7 +130,7 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
     return sets.length ? sets.flatMap(Object.entries).filter(([c]) => shownCity(c)).reduce((o, [c, n]) => ({ ...o, [c]: (o[c] || 0) + n }), {}) : null
   }
   const hoCity = { pa: hoTargetOf('pa', types.includes('Franchise') && types.includes('Private')), spp: hoTargetOf('spp', types.includes('SPP')) }
-  const hoCityNow = { pa: hoTargetOf('pa', true, [cur]), spp: hoTargetOf('spp', true, [cur]) } // the current month, whatever months are picked
+  const hoCityFor = m => ({ pa: hoTargetOf('pa', true, [m]), spp: hoTargetOf('spp', true, [m]) }) // one month, whatever months are picked
   const addUp = o => (o ? Object.values(o).reduce((x, n) => x + n, 0) : null)
   const hoTarget = { pa: addUp(hoCity.pa), spp: addUp(hoCity.spp), months: months.filter(m => Object.values(hoTargets[m] || {}).some(x => Object.keys(x).length)) }
 
@@ -138,7 +138,7 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
   const inflow = rows.filter(d => !isBulkImport(d)).map(d => rec(d, addedDay(d)))
 
   return {
-    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, hoTarget, hoCity, hoCityNow, shownCity, bySite, rowRecs: alive.map(d => rec(d)), inflow,
+    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, hoTarget, hoCity, hoCityFor, shownCity, bySite, rowRecs: alive.map(d => rec(d)), inflow,
     siteTypes: filters.siteType?.length ? TYPE_ORDER.filter(t => filters.siteType.includes(t)) : TYPE_ORDER,
     short: Math.max(0, target - sumQis(energized)),
     team: teamRows({ team, regionOf, filters, months, cur, rec, inM, acq: alive.filter(d => ['Franchise', 'Private'].includes(d.site_type)), hoDay, dropped: dropped.filter(r => ['Franchise', 'Private'].includes(r.type)) }),

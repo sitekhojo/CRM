@@ -31,7 +31,7 @@ function groupsFor(cities) {
 /**
  * One milestone, month by month. Pipeline of a month = done in it + still open with the committed date in it.
  * Handover: past months show what was achieved, the current month target (typed in on City progress) / pipeline / achieved,
- * and the rest of the year is one column that opens on +. All of it moves on by itself when the month changes.
+ * and the rest of the year is one pipeline column that opens on + into target / pipeline per month. All of it moves on by itself when the month changes.
  * Missed = open sites whose committed date has passed, whatever month it was in. It should be zero.
  */
 function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTargets }) {
@@ -52,9 +52,16 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
   const colsOf = m => (!ho ? 2 : m === s.cur ? 3 : 1)
   // Franchise and Private share one target, so with only one of them ticked there is none
   const both = types.includes('Franchise') && types.includes('Private'), one = !both && (types.includes('Franchise') || types.includes('Private'))
-  const goals = !ho || one ? [] : [both && s.hoCityNow.pa, types.includes('SPP') && s.hoCityNow.spp].filter(Boolean).flatMap(Object.entries)
+  const goalsOf = m => { const t = s.hoCityFor(m); return !ho || one ? [] : [both && t.pa, types.includes('SPP') && t.spp].filter(Boolean).flatMap(Object.entries) }
+  const goals = Object.fromEntries([s.cur, ...rest].map(m => [m, goalsOf(m)]))
+  const goalOf = (g, m) => goals[m].filter(([c]) => g.test(c)).reduce((a, [, n]) => a + n, 0)
+  const restShown = rest.length === 1 || restOpen ? rest : [] // a single month left has nothing to club
   // Targets are typed in per city; a group (NCR, Others) and the total add up their cities
-  const edit = ho && canEdit && !s.bySite ? { month: s.cur, of: (t, c) => s.hoCityNow[t]?.[c], onSaved: onTargets } : null
+  const edit = ho && canEdit && !s.bySite
+  const editOf = m => ({ month: m, of: (t, c) => s.hoCityFor(m)[t]?.[c], onSaved: onTargets })
+  const goalCell = (g, m) => (
+    <td className={`${TD} ${LINE} bg-amber-50 font-semibold text-navy-900`} title={g.kids && edit ? `Open ${g.label} to change its cities` : undefined}><TargetCell key={m} city={g.key} value={goalOf(g, m)} empty="–" right edit={edit && g.key && !g.kids && s.shownCity(g.key) ? editOf(m) : null} /></td>
+  )
   // Next FY as one column, with its first three months on +
   const nx = { from: addMonths(fyEnd, 1), to: addMonths(fyEnd, 12), label: `FY${String(+fyEnd.slice(2, 4) + 1).padStart(2, '0')}` }
   const nxMonths = [1, 2, 3].map(i => addMonths(fyEnd, i))
@@ -77,9 +84,9 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
         const md = month(d, m), mt = [...md, ...month(t, m)]
         const past = m < s.cur, now = m === s.cur, future = m > s.cur
         const val = recs => (unit === 'qis' ? sumQis(recs) : countSites(recs))
-        const goal = ho && now ? goals.filter(([c]) => g.test(c)).reduce((a, [, n]) => a + n, 0) : 0
+        const goal = ho && now ? goalOf(g, m) : 0
         if (ho) return <Fragment key={m}>
-          {now && <><td className={`${TD} ${LINE} bg-amber-50 font-semibold text-navy-900`} title={g.kids && edit ? `Open ${g.label} to change its cities` : undefined}><TargetCell city={g.key} value={goal} empty="–" right edit={g.key && !g.kids && s.shownCity(g.key) ? edit : null} /></td>
+          {now && <>{goalCell(g, m)}
             <td className={`${TD} bg-sky-50/60 font-semibold text-navy-900`}><Num recs={mt} title={`${title} pipeline · ${who} · ${monthName(m)}`} zero="–" /></td></>}
           <td className={`${TD} ${now ? 'bg-sky-50/60' : LINE} font-semibold ${!md.length ? '' : past || (goal && sumQis(md) >= goal) ? 'text-emerald-700' : 'text-sky-700'}`}><Num recs={md} title={`${doneLabel} · ${who} · ${monthName(m)}`} zero="–" /></td>
         </Fragment>
@@ -89,8 +96,9 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
           <td className={`${TD} ${now ? 'bg-sky-50/60' : ''} ${tone}`}>{future ? <span className="text-slate-300">·</span> : <Num recs={md} title={`${doneLabel} · ${who} · ${monthName(m)}`} zero="–" />}</td>
         </Fragment>
       })}
-      {rest.length > 0 && <td className={`${TD} ${LINE} bg-slate-50 font-semibold text-navy-900`}><Num recs={span([...d, ...t], rest[0], fyEnd)} title={`${title} pipeline · ${who} · ${restLabel}`} zero="–" /></td>}
-      {restOpen && rest.map(m => <td key={m} className={`${TD} bg-slate-50/60 text-slate-700`}><Num recs={month([...d, ...t], m)} title={`${title} pipeline · ${who} · ${monthName(m)}`} zero="–" /></td>)}
+      {rest.length > 1 && <td className={`${TD} ${LINE} bg-slate-50 font-semibold text-navy-900`}><Num recs={span([...d, ...t], rest[0], fyEnd)} title={`${title} pipeline · ${who} · ${restLabel}`} zero="–" /></td>}
+      {restShown.map(m => <Fragment key={m}>{goalCell(g, m)}
+        <td className={`${TD} bg-slate-50/60 text-slate-700`}><Num recs={month([...d, ...t], m)} title={`${title} pipeline · ${who} · ${monthName(m)}`} zero="–" /></td></Fragment>)}
       <td className={`${TD} ${LINE} bg-violet-50/50 font-semibold text-violet-900`}><Num recs={span([...d, ...t], nx.from, nx.to)} title={`${title} · ${nx.label} (Apr–Mar) · ${who}`} zero="–" /></td>
       {fyOpen && nxMonths.map(m => <td key={m} className={`${TD} bg-violet-50/30 text-violet-800`}><Num recs={month([...d, ...t], m)} title={`${title} ${ho ? 'pipeline' : 'target'} · ${who} · ${monthName(m)}`} zero="–" /></td>)}
       <td className={`${TD} ${LINE} ${x.length ? 'bg-red-50' : ''}`}>{x.length
@@ -108,7 +116,8 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
             <th rowSpan={2} className="px-3 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">City</th>
             {fy && <th colSpan={3} className={`${TH} ${LINE} text-center`}>FY26-27 exit</th>}
             {months.map(m => <th key={m} colSpan={colsOf(m)} className={`${TH} ${LINE} text-center ${m === s.cur ? 'bg-sky-100 text-sky-800' : ''}`}>{monthName(m)}{m === s.cur && ' · now'}</th>)}
-            {rest.length > 0 && <th colSpan={restOpen ? 1 + rest.length : 1} className={`${TH} ${LINE} text-center`}>{rest.length > 1 ? <button type="button" aria-expanded={restOpen} onClick={() => setRestOpen(o => !o)} className="inline-flex items-center uppercase hover:text-navy-900"><PlusBox open={restOpen} />{restLabel}</button> : restLabel}</th>}
+            {rest.length > 1 && <th className={`${TH} ${LINE} text-center`}><button type="button" aria-expanded={restOpen} onClick={() => setRestOpen(o => !o)} className="inline-flex items-center uppercase hover:text-navy-900"><PlusBox open={restOpen} />{restLabel}</button></th>}
+            {restShown.map(m => <th key={m} colSpan={2} className={`${TH} ${LINE} text-center`}>{monthName(m)}</th>)}
             <th colSpan={fyOpen ? 4 : 1} className={`${TH} ${LINE} bg-violet-50 text-center text-violet-800`}><button type="button" aria-expanded={fyOpen} onClick={() => setFyOpen(o => !o)} className="inline-flex items-center hover:text-violet-950"><PlusBox open={fyOpen} />{nx.label}</button></th>
             <th rowSpan={2} className={`${TH} ${LINE} bg-red-50 text-red-700`}>Deadline<br />missed</th>
           </tr>
@@ -118,8 +127,8 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
               {m === s.cur && <><th className={`${TH} ${LINE} bg-amber-100 text-navy-900`}>Target{unit === 'qis' ? '' : ' (QIS)'}</th><th className={`${TH} bg-sky-100`}>Pipeline</th></>}
               <th className={`${TH} ${m === s.cur ? 'bg-sky-100' : LINE}`}>Achieved</th>
             </Fragment>)}
-            {rest.length > 0 && <th className={`${TH} ${LINE}`}>Pipeline</th>}
-            {restOpen && rest.map(m => <th key={m} className={TH}>{mon(m)}</th>)}
+            {rest.length > 1 && <th className={`${TH} ${LINE}`}>Pipeline</th>}
+            {restShown.map(m => <Fragment key={m}><th className={`${TH} ${LINE} bg-amber-100 text-navy-900`}>Target{unit === 'qis' ? '' : ' (QIS)'}</th><th className={TH}>Pipeline</th></Fragment>)}
             {!ho && months.map(m => <Fragment key={m}><th className={`${TH} ${LINE} ${m === s.cur ? 'bg-sky-100' : ''}`}>Tgt</th><th className={`${TH} ${m === s.cur ? 'bg-sky-100' : ''}`}>{m > s.cur ? '' : 'Act'}</th></Fragment>)}
             <th className={`${TH} ${LINE} bg-violet-50`}>{ho ? 'Pipeline' : 'Tgt'}</th>
             {fyOpen && nxMonths.map(m => <th key={m} className={`${TH} bg-violet-50`}>{monthName(m, { month: 'short' })}</th>)}
@@ -131,7 +140,7 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
               <td className="whitespace-nowrap px-3 py-1.5 font-semibold text-slate-900">{g.kids && <PlusBox open={open[g.key]} />}{g.label}{SHORT[g.label] && <span className="ml-1 text-xs font-normal text-slate-400">{SHORT[g.label]}</span>}</td>
               {cells(g, g.label)}
             </tr>
-            {g.kids && open[g.key] && g.kids.filter(c => (edit && s.shownCity(c.key)) || goals.some(([x]) => c.test(x)) || [...done, ...todo].some(r => c.test(r.city))).map(c => <tr key={c.key} className="bg-slate-50/50 text-[13px]"><td className="whitespace-nowrap py-1 pl-9 pr-3 text-slate-600">{c.label}</td>{cells(c, c.label)}</tr>)}
+            {g.kids && open[g.key] && g.kids.filter(c => (edit && s.shownCity(c.key)) || Object.values(goals).flat().some(([x]) => c.test(x)) || [...done, ...todo].some(r => c.test(r.city))).map(c => <tr key={c.key} className="bg-slate-50/50 text-[13px]"><td className="whitespace-nowrap py-1 pl-9 pr-3 text-slate-600">{c.label}</td>{cells(c, c.label)}</tr>)}
           </Fragment>)}
         </tbody>
         <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-1.5">Total</td>{cells(all, 'All cities')}</tr></tfoot>
