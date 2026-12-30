@@ -7,6 +7,7 @@ import { runFullBackup, fetchLastBackup, daysSince, BACKUP_DUE_DAYS } from '../l
 import { supabase, errMsg } from '../lib/supabase'
 import { Modal, Field, useToast } from './ui'
 import Camel from './Camel'
+import { useConfig } from '../lib/config'
 
 const NAV = [
   { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -33,6 +34,7 @@ export function Logo({ light = false }) {
 
 export default function AppLayout() {
   const { profile, isAdmin, isDeployment, signOut, recovery, clearRecovery } = useAuth()
+  const { animations } = useConfig()
   const [open, setOpen] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -58,14 +60,14 @@ export default function AppLayout() {
           {ADMIN_NAV.map(link)}
         </>}
       </nav>
-      {isAdmin && camel && <Camel className="relative print:!hidden -mb-[17px] ml-[121px] hidden h-14 w-20 shrink-0 [@media(min-height:625px)]:block [@media(min-height:652px)]:ml-[153px] [@media(min-height:652px)]:h-20 [@media(min-height:652px)]:w-28" />}
+      {isAdmin && animations && camel && <Camel />}
       <div className="mt-4 rounded-lg bg-white/5 p-3">
         <p className="truncate text-sm font-semibold text-white">{profile?.full_name}</p>
         <p className="truncate text-xs text-slate-400">{profile?.email}</p>
         <div className="mt-2 flex items-center justify-between">
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${isAdmin ? 'bg-brand-500 text-white' : 'bg-slate-600 text-slate-100'}`}>{profile?.role}</span>
           <span className="flex gap-3">
-            {isAdmin && <button onClick={toggleCamel} aria-pressed={camel} title={camel ? 'Hide the camel' : 'Show the camel'} aria-label={camel ? 'Hide the camel' : 'Show the camel'} className={`hidden text-sm leading-none [@media(min-height:625px)]:block ${camel ? '' : 'opacity-40 grayscale hover:opacity-80'}`}>🐪</button>}
+            {isAdmin && animations && <button onClick={toggleCamel} aria-pressed={camel} title={camel ? 'Hide the camel' : 'Show the camel'} aria-label={camel ? 'Hide the camel' : 'Show the camel'} className={`hidden text-sm leading-none [@media(min-height:625px)]:block ${camel ? '' : 'opacity-40 grayscale hover:opacity-80'}`}>🐪</button>}
             <button onClick={() => setPwOpen(true)} className="flex items-center gap-1 text-xs text-slate-300 hover:text-white" title="Change password"><KeyRound className="h-3.5 w-3.5" /></button>
             <button onClick={signOut} className="flex items-center gap-1 text-xs text-slate-300 hover:text-white"><LogOut className="h-3.5 w-3.5" />Sign out</button>
           </span>

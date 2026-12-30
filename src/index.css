@@ -35,4 +35,15 @@ body { @apply bg-slate-50 text-slate-800 antialiased }
 /* The camel on the account tile blinks now and then */
 .camel-eye { transform-box: fill-box; transform-origin: center; animation: camel-blink 5s infinite; }
 @keyframes camel-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+/* It sits on folded legs; standing lifts the body onto straight ones, which swing as it walks */
+.camel { transform-origin: 36.3% 50%; transition: transform 0.28s ease-in-out; }
+.camel-rig { pointer-events: auto; cursor: grab; touch-action: none; transition: transform 0.4s ease-out; }
+.camel-up .camel-rig { transform: translateY(-20px); }
+.camel-folded { transition: opacity 0.2s; }
+.camel-up .camel-folded { opacity: 0; }
+.camel-legs { opacity: 0; transform: scaleY(0.3); transform-origin: 0 86px; transition: transform 0.4s ease-out, opacity 0.15s; }
+.camel-up .camel-legs { opacity: 1; transform: none; }
+.camel-walking .camel-leg { animation: camel-step 0.5s ease-in-out infinite alternate; }
+.camel-walking .camel-leg-b { animation-direction: alternate-reverse; }
+@keyframes camel-step { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
 @media (prefers-reduced-motion: reduce) { .camel-eye { animation: none; } }

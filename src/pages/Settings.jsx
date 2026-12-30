@@ -11,7 +11,7 @@ import { SITE_TYPES, normaliseSiteType } from '../lib/format'
 import { ZONES, ZONE_KEYS, parseZoneFile, uploadZones } from '../lib/zones'
 import { fetchDeals } from '../lib/deals'
 
-const TABS = [['stages', 'Pipeline stages'], ['team', 'Team & regions'], ['cities', 'Cities'], ['drops', 'Drop reasons'], ['rules', 'Feasibility rules'], ['network', 'Network data'], ['zones', 'Zones'], ['backup', 'Backup & export']]
+const TABS = [['stages', 'Pipeline stages'], ['team', 'Team & regions'], ['cities', 'Cities'], ['drops', 'Drop reasons'], ['rules', 'Feasibility rules'], ['network', 'Network data'], ['zones', 'Zones'], ['backup', 'Backup & export'], ['animations', 'Animations']]
 
 export default function Settings() {
   const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('tab') || 'stages')
@@ -19,7 +19,7 @@ export default function Settings() {
     <div className="p-4 sm:p-6">
       <h1 className="mb-4 text-xl font-extrabold text-navy-900">Settings</h1>
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
-        {TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>)}
+        {TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap border-b-2 px-2 py-2 text-sm font-semibold ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>)}
       </div>
       {tab === 'stages' && <Stages />}
       {tab === 'team' && <Team />}
@@ -29,6 +29,7 @@ export default function Settings() {
       {tab === 'network' && <Network />}
       {tab === 'zones' && <Zones />}
       {tab === 'backup' && <Backup />}
+      {tab === 'animations' && <Animations />}
     </div>
   )
 }
@@ -40,6 +41,31 @@ function useSave() {
     if (error) { toast(errMsg(error), 'error'); return false }
     toast(msg); reload(); return true
   }
+}
+
+/** One switch for the playful bits (the camel, its grass and its button), for when the screen is being presented. */
+function Animations() {
+  const { animations } = useConfig()
+  const save = useSave()
+  const [busy, setBusy] = useState(false)
+  const set = async on => {
+    setBusy(true)
+    await save(supabase.from('app_settings').upsert({ key: 'animations', value: on, updated_at: new Date().toISOString() }), on ? 'Animations are on' : 'Animations are off')
+    setBusy(false)
+  }
+  return (
+    <div className="card max-w-xl p-4">
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <p className="font-semibold text-slate-900">Show animations</p>
+          <p className="mt-0.5 text-sm text-slate-500">Turn off before presenting. The camel, its grass and its button all disappear for every admin login. A screen that is already open elsewhere needs a refresh.</p>
+        </div>
+        <button type="button" role="switch" aria-checked={!!animations} aria-label="Show animations" disabled={busy} onClick={() => set(!animations)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${animations ? 'bg-brand-500' : 'bg-slate-300'}`}>
+          <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${animations ? 'translate-x-5' : ''}`} />
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function Stages() {

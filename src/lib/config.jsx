@@ -36,6 +36,7 @@ export function ConfigProvider({ children }) {
       dropReasons: dr.data || [],
       users: pr.data || [],
       team: tm.data || [],
+      animations: !se.error && settings.animations !== false, // the camel; off for everyone while presenting
       hoTargets: settings[HO_TARGETS_KEY] || {},
       rules: { ...DEFAULT_RULES, ...(settings.feasibility_rules || {}) },
     })
