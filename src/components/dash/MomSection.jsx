@@ -54,8 +54,7 @@ function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTarge
   const both = types.includes('Franchise') && types.includes('Private'), one = !both && (types.includes('Franchise') || types.includes('Private'))
   const goals = !ho || one ? [] : [both && s.hoCityNow.pa, types.includes('SPP') && s.hoCityNow.spp].filter(Boolean).flatMap(Object.entries)
   // Targets are typed in per city; a group (NCR, Others) and the total add up their cities
-  const teams = [both && 'pa', types.includes('SPP') && 'spp'].filter(Boolean)
-  const edit = ho && canEdit && !one && !s.bySite && teams.length ? { month: s.cur, teams, of: (t, c) => s.hoCityNow[t]?.[c], onSaved: onTargets } : null
+  const edit = ho && canEdit && !s.bySite ? { month: s.cur, of: (t, c) => s.hoCityNow[t]?.[c], onSaved: onTargets } : null
   // Next FY as one column, with its first three months on +
   const nx = { from: addMonths(fyEnd, 1), to: addMonths(fyEnd, 12), label: `FY${String(+fyEnd.slice(2, 4) + 1).padStart(2, '0')}` }
   const nxMonths = [1, 2, 3].map(i => addMonths(fyEnd, i))

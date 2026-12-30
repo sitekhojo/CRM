@@ -168,9 +168,8 @@ export default function CityProgress({ s, deals, canEdit = false, onTargets }) {
   const pa = PA.filter(x => types.includes(x)), spp = types.includes('SPP')
   const parts = [pa.length && s.hoCity.pa, spp && s.hoCity.spp].filter(Boolean)
   const targets = pa.length === 1 || !parts.length ? null : parts.flatMap(Object.entries).reduce((o, [c, n]) => ({ ...o, [c]: (o[c] || 0) + n }), {})
-  // Targets are typed in, month by month. Several months, or only one of Franchise and Private, have no single number to type.
-  const teams = [pa.length === 2 && 'pa', spp && 'spp'].filter(Boolean)
-  const edit = canEdit && single && !s.till && !s.bySite && pa.length !== 1 && teams.length ? { month: s.months[0], teams, of: (t, c) => s.hoCity[t]?.[c], shown: s.shownCity, onSaved: onTargets } : null
+  // Targets are typed in one month at a time
+  const edit = canEdit && single && !s.till && !s.bySite ? { month: s.months[0], of: (t, c) => s.hoCity[t]?.[c], shown: s.shownCity, onSaved: onTargets } : null
   const targetLabel = single ? `${monthName(s.months[0], { month: 'short' }).replace(/ .*/, '')} target` : 'Target'
   const contiguous = s.months.every((m, i) => !i || m === addMonths(s.months[i - 1], 1))
   return (
