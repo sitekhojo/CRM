@@ -7,6 +7,7 @@ import { fmtNum } from '../../lib/format'
 import { Num, PlusBox, Section, useDash, useTypeTicks } from './bits'
 import { SiteTypeChip } from '../Forecast'
 import EditCell from '../EditCell'
+import TargetCell from './TargetCell'
 
 const MAIN = ['Bengaluru', 'Hyderabad', 'Chennai', 'Mumbai', 'Pune']
 const NCR = ['Delhi', 'Gurugram', 'Noida', 'Ghaziabad', 'Faridabad']
@@ -33,7 +34,7 @@ function groupsFor(cities) {
  * and the rest of the year is one column that opens on +. All of it moves on by itself when the month changes.
  * Missed = open sites whose committed date has passed, whatever month it was in. It should be zero.
  */
-function MomTable({ s: page, k, title, doneLabel, what }) {
+function MomTable({ s: page, k, title, doneLabel, what, canEdit = false, onTargets }) {
   const [s, ticks, types] = useTypeTicks(page, `mom:${k}`)
   const { unit } = useDash()
   const [open, setOpen] = useState({})
@@ -52,6 +53,9 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
   // Franchise and Private share one target, so with only one of them ticked there is none
   const both = types.includes('Franchise') && types.includes('Private'), one = !both && (types.includes('Franchise') || types.includes('Private'))
   const goals = !ho || one ? [] : [both && s.hoCityNow.pa, types.includes('SPP') && s.hoCityNow.spp].filter(Boolean).flatMap(Object.entries)
+  // Targets are typed in per city; a group (NCR, Others) and the total add up their cities
+  const teams = [both && 'pa', types.includes('SPP') && 'spp'].filter(Boolean)
+  const edit = ho && canEdit && !one && !s.bySite && teams.length ? { month: s.cur, teams, of: (t, c) => s.hoCityNow[t]?.[c], onSaved: onTargets } : null
   // Next FY as one column, with its first three months on +
   const nx = { from: addMonths(fyEnd, 1), to: addMonths(fyEnd, 12), label: `FY${String(+fyEnd.slice(2, 4) + 1).padStart(2, '0')}` }
   const nxMonths = [1, 2, 3].map(i => addMonths(fyEnd, i))
@@ -76,7 +80,7 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
         const val = recs => (unit === 'qis' ? sumQis(recs) : countSites(recs))
         const goal = ho && now ? goals.filter(([c]) => g.test(c)).reduce((a, [, n]) => a + n, 0) : 0
         if (ho) return <Fragment key={m}>
-          {now && <><td className={`${TD} ${LINE} bg-amber-50 font-semibold text-navy-900`} title="Typed in on City progress">{goal ? fmtNum(goal) : '–'}</td>
+          {now && <><td className={`${TD} ${LINE} bg-amber-50 font-semibold text-navy-900`} title={g.kids && edit ? `Open ${g.label} to change its cities` : undefined}><TargetCell city={g.key} value={goal} empty="–" right edit={g.key && !g.kids && s.shownCity(g.key) ? edit : null} /></td>
             <td className={`${TD} bg-sky-50/60 font-semibold text-navy-900`}><Num recs={mt} title={`${title} pipeline · ${who} · ${monthName(m)}`} zero="–" /></td></>}
           <td className={`${TD} ${now ? 'bg-sky-50/60' : LINE} font-semibold ${!md.length ? '' : past || (goal && sumQis(md) >= goal) ? 'text-emerald-700' : 'text-sky-700'}`}><Num recs={md} title={`${doneLabel} · ${who} · ${monthName(m)}`} zero="–" /></td>
         </Fragment>
@@ -128,12 +132,12 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
               <td className="whitespace-nowrap px-3 py-1.5 font-semibold text-slate-900">{g.kids && <PlusBox open={open[g.key]} />}{g.label}{SHORT[g.label] && <span className="ml-1 text-xs font-normal text-slate-400">{SHORT[g.label]}</span>}</td>
               {cells(g, g.label)}
             </tr>
-            {g.kids && open[g.key] && g.kids.filter(c => [...done, ...todo].some(r => c.test(r.city))).map(c => <tr key={c.key} className="bg-slate-50/50 text-[13px]"><td className="whitespace-nowrap py-1 pl-9 pr-3 text-slate-600">{c.label}</td>{cells(c, c.label)}</tr>)}
+            {g.kids && open[g.key] && g.kids.filter(c => (edit && s.shownCity(c.key)) || goals.some(([x]) => c.test(x)) || [...done, ...todo].some(r => c.test(r.city))).map(c => <tr key={c.key} className="bg-slate-50/50 text-[13px]"><td className="whitespace-nowrap py-1 pl-9 pr-3 text-slate-600">{c.label}</td>{cells(c, c.label)}</tr>)}
           </Fragment>)}
         </tbody>
         <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-1.5">Total</td>{cells(all, 'All cities')}</tr></tfoot>
       </table></div>
-      <p className="border-t border-slate-100 px-4 py-1.5 text-[11px] text-slate-500">{ho ? <>Target = typed in on City progress. Pipeline = handed over in the month + still open with the committed handover date in it. </> : <>Tgt = done in the month + still open with the committed {what} date in it. <span className="text-emerald-700">Green</span> = target met, <span className="text-red-600">red</span> = month closed short. </>}Click a red deadline-missed number for the sites and owners.</p>
+      <p className="border-t border-slate-100 px-4 py-1.5 text-[11px] text-slate-500">{ho ? <>{edit ? 'Click a city’s target to change it (open NCR for its cities). ' : ''}Pipeline = handed over in the month + still open with the committed handover date in it. </> : <>Tgt = done in the month + still open with the committed {what} date in it. <span className="text-emerald-700">Green</span> = target met, <span className="text-red-600">red</span> = month closed short. </>}Click a red deadline-missed number for the sites and owners.</p>
       {late && <LateList title={title} what={what} field={k === 'ho' ? 'expected_ho' : 'expected_en'} late={{ ...late, recs: missed.filter(r => late.test(r.city)) }} today={today} onClose={() => setLate(null)} />}
     </Section>
   )
@@ -181,9 +185,9 @@ function LateList({ title, what, field, late, today, onClose }) {
   )
 }
 
-export default function MomSection({ s }) {
+export default function MomSection({ s, canEdit, onTargets }) {
   return <>
-    <MomTable s={s} k="ho" title="Handover MoM" doneLabel="Handed over" what="handover" />
+    <MomTable s={s} k="ho" title="Handover MoM" doneLabel="Handed over" what="handover" canEdit={canEdit} onTargets={onTargets} />
     <MomTable s={s} k="en" title="Energisation MoM" doneLabel="Energized" what="energisation" />
   </>
 }

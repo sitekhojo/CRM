@@ -138,7 +138,7 @@ export function buildSummary({ deals, network, stages, cities, team, filters, mo
   const inflow = rows.filter(d => !isBulkImport(d)).map(d => rec(d, addedDay(d)))
 
   return {
-    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, hoTarget, hoCity, hoCityNow, shownCity, rowRecs: alive.map(d => rec(d)), inflow,
+    today, cur, months, till, fyStart: fyStartOf(cur), multi: till || months.length > 1, timeline, period, ho, en, open, hold, awaiting, energized, stageRecs, cityRows, target, targetsOn, hoTarget, hoCity, hoCityNow, shownCity, bySite, rowRecs: alive.map(d => rec(d)), inflow,
     siteTypes: filters.siteType?.length ? TYPE_ORDER.filter(t => filters.siteType.includes(t)) : TYPE_ORDER,
     short: Math.max(0, target - sumQis(energized)),
     team: teamRows({ team, regionOf, filters, months, cur, rec, inM, acq: alive.filter(d => ['Franchise', 'Private'].includes(d.site_type)), hoDay, dropped: dropped.filter(r => ['Franchise', 'Private'].includes(r.type)) }),

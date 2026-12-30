@@ -74,7 +74,7 @@ export default function Dashboard() {
 
         <MonthTiles s={s} label={label} months={months} till={till} />
         <CityProgress s={sMom} deals={deals} canEdit={isAdmin} onTargets={reloadConfig} />
-        <MomSection s={sMom} />
+        <MomSection s={sMom} canEdit={isAdmin} onTargets={reloadConfig} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />
         <CreatedTable s={s} />
