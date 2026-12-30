@@ -1,12 +1,16 @@
 // City progress for the months picked, in the layout of the weekly CEO email, with Franchise / Private / SPP ticks:
 // target, then what reached each stage in the period (from the stage history), handovers against target, and energised.
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { fetchAll, supabase } from '../../lib/supabase'
 import { isBulkImport } from '../../lib/deals'
 import { fmtNum } from '../../lib/format'
 import { addMonths, isoDay, lastDay, monthName, monthsLabel } from '../../lib/months'
 import { countSites, sumQis } from '../../lib/summary'
 import { useSessionState } from '../../lib/session'
+import { errMsg } from '../../lib/supabase'
+import { saveHoTargets } from '../../lib/hoTargets'
+import { useToast } from '../ui'
 import { DashCtx, Num, Switch, useDash, useTypeTicks } from './bits'
 
 const CITIES = ['Delhi', 'Gurugram', 'Noida', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad', 'Chennai']
@@ -68,7 +72,44 @@ const HEAD = `${B} bg-sky-100/70 px-1.5 py-1 text-center text-[11px] font-semibo
 /** Colour of a reference figure: green = this month is ahead of it, red = behind. */
 const tone = d => (d > 0 ? 'text-emerald-700' : d < 0 ? 'text-red-600' : 'text-slate-500')
 
-function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, refNote, targets, period, unit, targetLabel }) {
+const TEAM = { pa: 'Franchise + Private', spp: 'SPP' }
+
+/**
+ * A city's target: a typed-in number. Admins click it to change it, one box per team in view.
+ * Enter or clicking away saves, Escape cancels.
+ */
+function TargetCell({ city, value, edit }) {
+  const toast = useToast()
+  const [draft, setDraft] = useState(null) // { pa: '30', spp: '73' } while editing
+  const [busy, setBusy] = useState(false)
+  const box = useRef(null)
+  const shown = value ? fmtNum(value) : ''
+  if (!edit) return shown
+  const stop = () => setDraft(null)
+  const save = async () => {
+    if (!draft || busy) return
+    const edits = edit.teams.filter(t => draft[t].trim() !== String(edit.of(t, city) || '')).map(t => ({ team: t, city, qis: Number(draft[t].trim() || 0) }))
+    if (edits.some(e => !Number.isInteger(e.qis) || e.qis < 0 || e.qis > 9999)) return toast('Type a whole number of QIS', 'error')
+    if (!edits.length) return stop()
+    setBusy(true)
+    try { await saveHoTargets(edit.month, edits); await edit.onSaved(); toast(`${city} target saved`); stop() } catch (e) { toast(errMsg(e), 'error') } finally { setBusy(false) }
+  }
+  if (!draft) return (
+    <button type="button" title={`Click to change the ${city} target`} aria-label={`Change the ${city} target${shown ? `, now ${shown}` : ''}`} onClick={() => setDraft(Object.fromEntries(edit.teams.map(t => [t, String(edit.of(t, city) || '')])))}
+      className="group flex h-5 w-full items-center justify-center gap-1 rounded hover:bg-amber-200/70">{shown || <span className="font-normal text-slate-400">–</span>}<Pencil className="h-2.5 w-2.5 text-slate-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 print:hidden" /></button>
+  )
+  return (
+    <span ref={box} className="flex flex-col items-center gap-0.5 py-0.5" onBlur={e => { if (!box.current?.contains(e.relatedTarget)) save() }}>
+      {edit.teams.map((t, i) => (
+        <label key={t} className="flex items-center gap-1 text-[10px] font-semibold text-slate-600">{edit.teams.length > 1 && <span className="w-6 text-right" title={TEAM[t]}>{t === 'pa' ? 'F+P' : 'SPP'}</span>}
+          <input autoFocus={!i} inputMode="numeric" disabled={busy} aria-label={`${city} target, ${TEAM[t]}, QIS`} value={draft[t]} onFocus={e => e.target.select()} onChange={e => setDraft({ ...draft, [t]: e.target.value })}
+            onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') stop() }} className="w-11 rounded border border-amber-500 bg-white px-1 py-0 text-center text-xs font-semibold leading-5 text-navy-900 outline-none focus:ring-2 focus:ring-amber-300" /></label>
+      ))}
+    </span>
+  )
+}
+
+function Table({ edit, cols, types, ev, evAll, before, nowLabel, refLabel, refNote, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
   const cell = (c, inPlace, [from, to], src = ev) => once(src[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
   /** { colKey: { n, recs } } for one row */
@@ -80,7 +121,7 @@ function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, refNote, ta
   }
   const other = r => !CITIES.includes(r.city)
   const rows = [...CITIES.map(c => [c, r => r.city === c, targets?.[c] || 0]), ['Others', other, targets ? Object.entries(targets).reduce((a, [c, n]) => a + (CITIES.includes(c) ? 0 : n), 0) : 0]]
-    .map(([name, test, target]) => ({ name, target, x: line(test, period), was: before && line(test, before, evAll) })).filter(r => r.target || cols.some(c => r.x[c.k].recs.length))
+    .map(([name, test, target]) => ({ name, target, x: line(test, period), was: before && line(test, before, evAll) })).filter(r => r.target || (edit && r.name !== 'Others' && edit.shown(r.name)) || cols.some(c => r.x[c.k].recs.length))
   const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const span = before ? 2 : 1
@@ -119,7 +160,7 @@ function Table({ cols, types, ev, evAll, before, nowLabel, refLabel, refNote, ta
           {rows.map(r => (
             <tr key={r.name}>
               <td className={`${B} whitespace-nowrap px-2 py-0.5 text-left font-semibold text-slate-800`}>{r.name}</td>
-              <td className={`${B} bg-amber-50 px-1 text-center font-semibold`}>{r.target ? fmtNum(r.target) : ''}</td>
+              <td className={`${B} bg-amber-50 px-1 text-center font-semibold`}><TargetCell city={r.name} value={r.target} edit={r.name === 'Others' ? null : edit} /></td>
               {cols.map(c => {
                 const { n, qis } = r.x[c.k], bar = !c.of && !c.vsTarget && n > 0
                 return <Fragment key={c.k}><td className={`${B} px-1 text-center ${c.of ? 'bg-emerald-100 font-semibold' : c.vsTarget ? `font-semibold ${heat(qis, r.target)}` : ''}`}
@@ -140,7 +181,7 @@ function Total({ n, recs, title, className = '' }) {
 }
 
 /** One table for the site types ticked, with its own QIS / Sites switch. */
-export default function CityProgress({ s, deals }) {
+export default function CityProgress({ s, deals, canEdit = false, onTargets }) {
   const ctx = useDash()
   const [, ticks, types] = useTypeTicks(s, 'progress')
   const [unit, setUnit] = useSessionState('dash:progress:unit', 'qis')
@@ -167,6 +208,9 @@ export default function CityProgress({ s, deals }) {
   const pa = PA.filter(x => types.includes(x)), spp = types.includes('SPP')
   const parts = [pa.length && s.hoCity.pa, spp && s.hoCity.spp].filter(Boolean)
   const targets = pa.length === 1 || !parts.length ? null : parts.flatMap(Object.entries).reduce((o, [c, n]) => ({ ...o, [c]: (o[c] || 0) + n }), {})
+  // Targets are typed in, month by month. Several months, or only one of Franchise and Private, have no single number to type.
+  const teams = [pa.length === 2 && 'pa', spp && 'spp'].filter(Boolean)
+  const edit = canEdit && single && !s.till && pa.length !== 1 && teams.length ? { month: s.months[0], teams, of: (t, c) => s.hoCity[t]?.[c], shown: s.shownCity, onSaved: onTargets } : null
   const targetLabel = single ? `${monthName(s.months[0], { month: 'short' }).replace(/ .*/, '')} target` : 'Target'
   const contiguous = s.months.every((m, i) => !i || m === addMonths(s.months[i - 1], 1))
   return (
@@ -179,7 +223,7 @@ export default function CityProgress({ s, deals }) {
         </div>
         {error && <p className="bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">The stage history could not be loaded, so stage numbers may be missing. Refresh the page.</p>}
         {!moves && !error ? <p className="py-10 text-center text-sm text-slate-400">Loading…</p> : (
-          <div className="p-2"><Table cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} nowLabel={nowLabel} refLabel={refLabel} refNote={refNote} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
+          <div className="p-2"><Table edit={edit} cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} nowLabel={nowLabel} refLabel={refLabel} refNote={refNote} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
         )}
       </section>
     </DashCtx.Provider>

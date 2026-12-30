@@ -28,17 +28,30 @@ function groupsFor(cities) {
 }
 
 /**
- * One milestone, month by month. Target of a month = done in it + still open with the committed date in it.
+ * One milestone, month by month. Pipeline of a month = done in it + still open with the committed date in it.
+ * Handover: past months show what was achieved, the current month target (typed in on City progress) / pipeline / achieved,
+ * and the rest of the year is one column that opens on +. All of it moves on by itself when the month changes.
  * Missed = open sites whose committed date has passed, whatever month it was in. It should be zero.
  */
 function MomTable({ s: page, k, title, doneLabel, what }) {
-  const [s, ticks] = useTypeTicks(page, `mom:${k}`)
+  const [s, ticks, types] = useTypeTicks(page, `mom:${k}`)
   const { unit } = useDash()
   const [open, setOpen] = useState({})
   const [late, setLate] = useState(null) // { label, test } — the list is rebuilt from the latest data, so a changed date drops out
   const today = s.today
   const fyEnd = `${+s.fyStart.slice(0, 4) + 1}-03`
-  const months = [-3, -2, -1, 0, 1, 2, 3].map(i => addMonths(s.cur, i)).filter(m => m <= fyEnd)
+  const ho = k === 'ho'
+  const all7 = [-3, -2, -1, 0, 1, 2, 3].map(i => addMonths(s.cur, i)).filter(m => m <= fyEnd)
+  const months = ho ? all7.filter(m => m <= s.cur) : all7
+  const rest = [] // handover: the months left in this year, clubbed
+  if (ho) for (let m = addMonths(s.cur, 1); m <= fyEnd; m = addMonths(m, 1)) rest.push(m)
+  const [restOpen, setRestOpen] = useState(false)
+  const mon = m => monthName(m, { month: 'short' }).replace(/ .*/, '')
+  const restLabel = rest.length > 1 ? `${mon(rest[0])}–${mon(rest[rest.length - 1])} ${fyEnd.slice(2, 4)}` : rest.length ? monthName(rest[0]) : ''
+  const colsOf = m => (!ho ? 2 : m === s.cur ? 3 : 1)
+  // Franchise and Private share one target, so with only one of them ticked there is none
+  const both = types.includes('Franchise') && types.includes('Private'), one = !both && (types.includes('Franchise') || types.includes('Private'))
+  const goals = !ho || one ? [] : [both && s.hoCityNow.pa, types.includes('SPP') && s.hoCityNow.spp].filter(Boolean).flatMap(Object.entries)
   // Next FY as one column, with its first three months on +
   const nx = { from: addMonths(fyEnd, 1), to: addMonths(fyEnd, 12), label: `FY${String(+fyEnd.slice(2, 4) + 1).padStart(2, '0')}` }
   const nxMonths = [1, 2, 3].map(i => addMonths(fyEnd, i))
@@ -61,14 +74,22 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
         const md = month(d, m), mt = [...md, ...month(t, m)]
         const past = m < s.cur, now = m === s.cur, future = m > s.cur
         const val = recs => (unit === 'qis' ? sumQis(recs) : countSites(recs))
+        const goal = ho && now ? goals.filter(([c]) => g.test(c)).reduce((a, [, n]) => a + n, 0) : 0
+        if (ho) return <Fragment key={m}>
+          {now && <><td className={`${TD} ${LINE} bg-amber-50 font-semibold text-navy-900`} title="Typed in on City progress">{goal ? fmtNum(goal) : '–'}</td>
+            <td className={`${TD} bg-sky-50/60 font-semibold text-navy-900`}><Num recs={mt} title={`${title} pipeline · ${who} · ${monthName(m)}`} zero="–" /></td></>}
+          <td className={`${TD} ${now ? 'bg-sky-50/60' : LINE} font-semibold ${!md.length ? '' : past || (goal && sumQis(md) >= goal) ? 'text-emerald-700' : 'text-sky-700'}`}><Num recs={md} title={`${doneLabel} · ${who} · ${monthName(m)}`} zero="–" /></td>
+        </Fragment>
         const tone = !mt.length ? '' : future ? 'text-slate-400' : val(md) >= val(mt) - 1e-6 ? 'text-emerald-700' : past ? 'text-red-600' : 'text-sky-700'
         return <Fragment key={m}>
           <td className={`${TD} ${LINE} ${now ? 'bg-sky-50/60' : ''} font-semibold text-navy-900`}><Num recs={mt} title={`${title} target · ${who} · ${monthName(m)}`} zero="–" /></td>
           <td className={`${TD} ${now ? 'bg-sky-50/60' : ''} ${tone}`}>{future ? <span className="text-slate-300">·</span> : <Num recs={md} title={`${doneLabel} · ${who} · ${monthName(m)}`} zero="–" />}</td>
         </Fragment>
       })}
+      {rest.length > 0 && <td className={`${TD} ${LINE} bg-slate-50 font-semibold text-navy-900`}><Num recs={span([...d, ...t], rest[0], fyEnd)} title={`${title} pipeline · ${who} · ${restLabel}`} zero="–" /></td>}
+      {restOpen && rest.map(m => <td key={m} className={`${TD} bg-slate-50/60 text-slate-700`}><Num recs={month([...d, ...t], m)} title={`${title} pipeline · ${who} · ${monthName(m)}`} zero="–" /></td>)}
       <td className={`${TD} ${LINE} bg-violet-50/50 font-semibold text-violet-900`}><Num recs={span([...d, ...t], nx.from, nx.to)} title={`${title} · ${nx.label} (Apr–Mar) · ${who}`} zero="–" /></td>
-      {fyOpen && nxMonths.map(m => <td key={m} className={`${TD} bg-violet-50/30 text-violet-800`}><Num recs={month([...d, ...t], m)} title={`${title} target · ${who} · ${monthName(m)}`} zero="–" /></td>)}
+      {fyOpen && nxMonths.map(m => <td key={m} className={`${TD} bg-violet-50/30 text-violet-800`}><Num recs={month([...d, ...t], m)} title={`${title} ${ho ? 'pipeline' : 'target'} · ${who} · ${monthName(m)}`} zero="–" /></td>)}
       <td className={`${TD} ${LINE} ${x.length ? 'bg-red-50' : ''}`}>{x.length
         ? <button type="button" onClick={e => { e.stopPropagation(); setLate(l => (l?.label === who ? null : { label: who, test: g.test })) }} className={`rounded px-1.5 font-extrabold text-red-700 hover:bg-red-100 ${late?.label === who ? 'ring-2 ring-red-400' : ''}`}>{fmtNum(unit === 'qis' ? sumQis(x) : countSites(x))}</button>
         : <span className="text-xs font-semibold text-emerald-600">0</span>}</td>
@@ -77,20 +98,27 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
   const shown = groups.filter(g => g.fixed || [...done, ...todo].some(r => g.test(r.city)))
   const all = { test: () => true }
   return (
-    <Section title={title} note={`${unit === 'qis' ? 'QIS' : 'Sites'} · target vs actual by month · deadline missed should be 0`} right={ticks}>
+    <Section title={title} note={`${unit === 'qis' ? 'QIS' : 'Sites'} · ${ho ? 'target, pipeline and achieved' : 'target vs actual by month'} · deadline missed should be 0`} right={ticks}>
       <div className="overflow-x-auto"><table className="min-w-full text-sm">
         <thead>
           <tr className="bg-slate-50">
             <th rowSpan={2} className="px-3 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">City</th>
             {fy && <th colSpan={3} className={`${TH} ${LINE} text-center`}>FY26-27 exit</th>}
-            {months.map(m => <th key={m} colSpan={2} className={`${TH} ${LINE} text-center ${m === s.cur ? 'bg-sky-100 text-sky-800' : ''}`}>{monthName(m)}{m === s.cur && ' · now'}</th>)}
+            {months.map(m => <th key={m} colSpan={colsOf(m)} className={`${TH} ${LINE} text-center ${m === s.cur ? 'bg-sky-100 text-sky-800' : ''}`}>{monthName(m)}{m === s.cur && ' · now'}</th>)}
+            {rest.length > 0 && <th colSpan={restOpen ? 1 + rest.length : 1} className={`${TH} ${LINE} text-center`}>{rest.length > 1 ? <button type="button" aria-expanded={restOpen} onClick={() => setRestOpen(o => !o)} className="inline-flex items-center uppercase hover:text-navy-900"><PlusBox open={restOpen} />{restLabel}</button> : restLabel}</th>}
             <th colSpan={fyOpen ? 4 : 1} className={`${TH} ${LINE} bg-violet-50 text-center text-violet-800`}><button type="button" aria-expanded={fyOpen} onClick={() => setFyOpen(o => !o)} className="inline-flex items-center hover:text-violet-950"><PlusBox open={fyOpen} />{nx.label}</button></th>
             <th rowSpan={2} className={`${TH} ${LINE} bg-red-50 text-red-700`}>Deadline<br />missed</th>
           </tr>
           <tr className="border-b border-slate-200 bg-slate-50">
             {fy && <><th className={`${TH} ${LINE}`}>Target</th><th className={TH}>Live</th><th className={TH}>%</th></>}
-            {months.map(m => <Fragment key={m}><th className={`${TH} ${LINE} ${m === s.cur ? 'bg-sky-100' : ''}`}>Tgt</th><th className={`${TH} ${m === s.cur ? 'bg-sky-100' : ''}`}>{m > s.cur ? '' : 'Act'}</th></Fragment>)}
-            <th className={`${TH} ${LINE} bg-violet-50`}>Tgt</th>
+            {ho && months.map(m => <Fragment key={m}>
+              {m === s.cur && <><th className={`${TH} ${LINE} bg-amber-100 text-navy-900`}>Target{unit === 'qis' ? '' : ' (QIS)'}</th><th className={`${TH} bg-sky-100`}>Pipeline</th></>}
+              <th className={`${TH} ${m === s.cur ? 'bg-sky-100' : LINE}`}>Achieved</th>
+            </Fragment>)}
+            {rest.length > 0 && <th className={`${TH} ${LINE}`}>Pipeline</th>}
+            {restOpen && rest.map(m => <th key={m} className={TH}>{mon(m)}</th>)}
+            {!ho && months.map(m => <Fragment key={m}><th className={`${TH} ${LINE} ${m === s.cur ? 'bg-sky-100' : ''}`}>Tgt</th><th className={`${TH} ${m === s.cur ? 'bg-sky-100' : ''}`}>{m > s.cur ? '' : 'Act'}</th></Fragment>)}
+            <th className={`${TH} ${LINE} bg-violet-50`}>{ho ? 'Pipeline' : 'Tgt'}</th>
             {fyOpen && nxMonths.map(m => <th key={m} className={`${TH} bg-violet-50`}>{monthName(m, { month: 'short' })}</th>)}
           </tr>
         </thead>
@@ -105,7 +133,7 @@ function MomTable({ s: page, k, title, doneLabel, what }) {
         </tbody>
         <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold"><td className="px-3 py-1.5">Total</td>{cells(all, 'All cities')}</tr></tfoot>
       </table></div>
-      <p className="border-t border-slate-100 px-4 py-1.5 text-[11px] text-slate-500">Tgt = done in the month + still open with the committed {what} date in it. <span className="text-emerald-700">Green</span> = target met, <span className="text-red-600">red</span> = month closed short. Click a red deadline-missed number for the sites and owners.</p>
+      <p className="border-t border-slate-100 px-4 py-1.5 text-[11px] text-slate-500">{ho ? <>Target = typed in on City progress. Pipeline = handed over in the month + still open with the committed handover date in it. </> : <>Tgt = done in the month + still open with the committed {what} date in it. <span className="text-emerald-700">Green</span> = target met, <span className="text-red-600">red</span> = month closed short. </>}Click a red deadline-missed number for the sites and owners.</p>
       {late && <LateList title={title} what={what} field={k === 'ho' ? 'expected_ho' : 'expected_en'} late={{ ...late, recs: missed.filter(r => late.test(r.city)) }} today={today} onClose={() => setLate(null)} />}
     </Section>
   )

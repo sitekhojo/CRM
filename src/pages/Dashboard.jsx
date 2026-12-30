@@ -29,7 +29,7 @@ import TeamTable from '../components/dash/TeamTable'
 /** One page, one picture: tiles, then months, cities, ageing, money and team. Every number opens its sites. */
 export default function Dashboard() {
   const { deals, loading, reload } = useDeals()
-  const { stages = [], team = [], cities = [], ready } = useConfig()
+  const { stages = [], team = [], cities = [], hoTargets, ready, reload: reloadConfig } = useConfig()
   const { isAdmin, profile } = useAuth()
   const toast = useToast()
   const [network, setNetwork] = useState(null)
@@ -43,11 +43,11 @@ export default function Dashboard() {
   // Owner and open/closed aren't offered on the Dashboard; drop any left over from before
   const f = useMemo(() => ({ ...filters, owner: [], format: '' }), [filters])
   const all = useMemo(() => (deals && ready && network ? buildSummary({ deals, network, stages, cities, team, filters: EMPTY_FILTERS, months: TILL }) : null), [deals, ready, network, stages, cities, team])
-  const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters: f, months }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])), stageName: Object.fromEntries(stages.map(x => [String(x.id), x.name])) } : null),
-    [deals, ready, network, stages, cities, team, f, months])
+  const s = useMemo(() => (deals && ready && network ? { ...buildSummary({ deals, network, stages, cities, team, filters: f, months, hoTargets }), stageKey: Object.fromEntries(stages.map(x => [x.id, x.key])), stageName: Object.fromEntries(stages.map(x => [String(x.id), x.name])) } : null),
+    [deals, ready, network, stages, cities, team, f, months, hoTargets])
   // City progress and the MoM tables have their own Franchise / Private / SPP ticks, so they get every site type whatever the filter above says
-  const sMom = useMemo(() => (!s ? null : !f.siteType?.length ? s : { ...buildSummary({ deals, network, stages, cities, team, filters: { ...f, siteType: [] }, months }), stageKey: s.stageKey, stageName: s.stageName }),
-    [s, f, deals, network, stages, cities, team, months])
+  const sMom = useMemo(() => (!s ? null : !f.siteType?.length ? s : { ...buildSummary({ deals, network, stages, cities, team, filters: { ...f, siteType: [] }, months, hoTargets }), stageKey: s.stageKey, stageName: s.stageName }),
+    [s, f, deals, network, stages, cities, team, months, hoTargets])
   if (loading || !s || !all) return <PageLoader />
 
   const label = monthsLabel(months), till = isTill(months)
@@ -73,7 +73,7 @@ export default function Dashboard() {
         </>} value={filters} onChange={setFilters} show={['region', 'city', 'type', 'stage', 'siteType']} compact />
 
         <MonthTiles s={s} label={label} months={months} till={till} />
-        <CityProgress s={sMom} deals={deals} />
+        <CityProgress s={sMom} deals={deals} canEdit={isAdmin} onTargets={reloadConfig} />
         <MomSection s={sMom} />
         <PipelineTables s={s} />
         <TeamTable s={s} label={label} />

@@ -1,6 +1,7 @@
 // Shared reference data: stages, cities, drop reasons, users, feasibility rules.
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { supabase } from './supabase'
+import { HO_TARGETS_KEY } from './hoTargets'
 
 const ConfigCtx = createContext(null)
 
@@ -35,6 +36,7 @@ export function ConfigProvider({ children }) {
       dropReasons: dr.data || [],
       users: pr.data || [],
       team: tm.data || [],
+      hoTargets: settings[HO_TARGETS_KEY] || {},
       rules: { ...DEFAULT_RULES, ...(settings.feasibility_rules || {}) },
     })
   }, [])
