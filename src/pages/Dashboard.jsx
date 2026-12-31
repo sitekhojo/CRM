@@ -107,7 +107,7 @@ function SitesModal({ list, onClose, deals, reload, cities = [] }) {
     && (!q || [r.name, dealOf(r)?.name, dealOf(r)?.site_code, r.city, ownerOf(r)].some(v => v && String(v).toLowerCase().includes(q)))
   // A total that adds up several columns: the same total here, split by column. Clicking a column lists only its sites.
   const parts = (list.sum?.parts || []).map(p => ({ ...p, recs: p.recs.filter(r => match(r) && (!type || r.type === type)) }))
-  // It lists a site under every column that counts it, so the rows add up to the number clicked
+  // The rows are grouped by the same columns, so they add up to the number clicked
   const groups = list.sum ? list.sum.parts.filter(p => !part || p.k === part).map(p => ({ h: p.h, recs: p.recs.filter(match) })) : null
   const base = list.sum ? list.sum.parts.flatMap(p => p.recs) : list.recs
   const kept = groups ? groups.flatMap(g => g.recs) : list.recs.filter(match)
@@ -152,9 +152,9 @@ function SitesModal({ list, onClose, deals, reload, cities = [] }) {
   )
 }
 
-/** The total clicked on, and the columns it adds up: "202 = Under disn 84 + ...". A site in two columns is in the total twice. */
+/** The total clicked on, and the columns it adds up: "202 = Under disn 84 + ...". City progress puts each site in one column. */
 function SumStrip({ parts, unit, value, onChange }) {
-  const val = recs => valueOf(recs, unit), all = parts.flatMap(p => p.recs), word = unit === 'sites' ? '' : ' QIS'
+  const val = recs => valueOf(recs, unit), word = unit === 'sites' ? '' : ' QIS'
   const btn = on => `rounded-lg border px-2.5 py-1 ${on ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'}`
   return (
     <div className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
@@ -162,7 +162,7 @@ function SumStrip({ parts, unit, value, onChange }) {
         <button type="button" aria-pressed={!value} onClick={() => onChange('')} className={btn(!value)}>Total <b>{fmtNum(parts.reduce((a, p) => a + val(p.recs), 0))}</b>{word}</button>
         {parts.map((p, i) => <Fragment key={p.k}><span className="text-slate-500">{i ? '+' : '='}</span><button type="button" aria-pressed={value === p.k} onClick={() => onChange(value === p.k ? '' : p.k)} className={btn(value === p.k)}>{p.h} <b>{fmtNum(val(p.recs))}</b></button></Fragment>)}
       </div>
-      <p className="mt-1 text-xs text-slate-600">{countSites(all)} different sites. A site that moved through two stages is counted and listed under both.</p>
+      <p className="mt-1 text-xs text-slate-600">Each site is counted once, under the stage it is at now.</p>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 // City progress for the months picked, in the layout of the weekly CEO email, with Franchise / Private / SPP ticks:
-// target, then what reached each stage in the period (from the stage history), handovers against target, and energised.
+// target, then the sites worked on in the period, each once under the stage it is at now, handovers against target, and energised.
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchAll, supabase } from '../../lib/supabase'
 import { isBulkImport } from '../../lib/deals'
@@ -28,37 +28,45 @@ function useMoves(deals) {
   return state
 }
 
-/**
- * Everything counted, as records with the day it happened. `total` columns add up the stage columns beside them,
- * so a site that moved through two stages in the period is in both, as in the weekly email.
- */
+/** Column a stage belongs to. Anything not named here is still under discussion. */
+const COL_OF = {
+  deployment_feasibility: 'feas', site_feasibility: 'feas', tech_feasibility: 'feas', loi_signed: 'loi', agreement_signed: 'loi', agreement_registered: 'loi',
+  peso_applied: 'applied', peso_approved: 'approved', hold: 'hold', approved: 'ho', ho_done: 'ho', energized: 'ho', energized_commercialized: 'ho', live: 'ho',
+}
+/** A site counts for a month if it was added by hand or reached one of these stages in it. */
+const WORKED = ['deployment_feasibility', 'loi_signed', 'agreement_signed', 'peso_applied', 'peso_approved']
+
+/** Sites worked on, handed over and energised, as records with the day it happened, and the column each site is in. */
 function useEvents(s, moves) {
   return useMemo(() => {
     const byId = Object.fromEntries(s.rowRecs.map(r => [r.deal.id, r]))
-    const steps = {}
+    const worked = s.inflow.filter(r => r.deal.stage_category !== 'dropped'), path = {}
     for (const h of moves || []) {
       const r = byId[h.site_id]
-      if (!r || (isBulkImport(r.deal) && !h.from_stage_id)) continue // a bulk upload is not a move
-      ;(steps[s.stageKey[h.to_stage_id]] ||= []).push({ ...r, day: isoDay(new Date(h.changed_at)) })
+      if (!r) continue
+      const day = isoDay(new Date(h.changed_at)), key = s.stageKey[h.to_stage_id]
+      ;(path[h.site_id] ||= []).push({ day, key })
+      if (isBulkImport(r.deal) && !h.from_stage_id) continue // a bulk upload is not a move
+      if (WORKED.includes(key)) worked.push({ ...r, day })
     }
-    const at = keys => keys.flatMap(k => steps[k] || [])
-    return {
-      added: s.inflow.filter(r => r.deal.stage_category !== 'dropped'),
-      feas: at(['deployment_feasibility']), loi: at(['loi_signed', 'agreement_signed']), pesoApplied: at(['peso_applied']), pesoApproved: at(['peso_approved']),
-      ho: s.ho.done, en: s.en.done,
+    const colOf = (r, asOf) => {
+      const then = asOf && path[r.deal.id]?.filter(x => x.day <= asOf).pop()
+      return COL_OF[then ? then.key : s.stageKey[r.deal.stage_id]] || 'added'
     }
+    return { ev: { worked, ho: s.ho.done, en: s.en.done }, colOf }
   }, [s, moves])
 }
 
 /** Feasibility and LOI / Agreement are Franchise and Private stages, PESO is SPP only: a column shows when its type is ticked. */
 const colsFor = (pa, spp) => {
   const mid = [
-    { k: 'added', h: pa ? 'Under disn' : 'Survey done', ev: 'added' },
-    ...(pa ? [{ k: 'feas', h: 'Under feasibility', ev: 'feas' }, { k: 'loi', h: 'LOI / Agreement', ev: 'loi' }] : []),
-    ...(spp ? [{ k: 'applied', h: 'PESO applied', ev: 'pesoApplied' }, { k: 'approved', h: 'PESO approved', ev: 'pesoApproved' }] : []),
-    { k: 'ho', h: 'HO’d to Deployment', ev: 'ho', vsTarget: true },
+    { k: 'added', h: pa ? 'Under disn' : 'Survey done' },
+    ...(pa ? [{ k: 'feas', h: 'Under feasibility' }, { k: 'loi', h: 'LOI / Agreement' }] : []),
+    ...(spp ? [{ k: 'applied', h: 'PESO applied' }, { k: 'approved', h: 'PESO approved' }] : []),
+    { k: 'hold', h: 'On hold' },
+    { k: 'ho', h: 'HO’d to Deployment', vsTarget: true },
   ]
-  return [{ k: 'total', h: 'Scouted', of: mid.map(c => c.k) }, ...mid, { k: 'en', h: 'Energised', ev: 'en' }]
+  return [{ k: 'total', h: 'Scouted', of: mid.map(c => c.k) }, ...mid, { k: 'en', h: 'Energised' }]
 }
 
 /** Handover against target: green met, yellow half, orange started, red nil. */
@@ -69,23 +77,28 @@ const HEAD = `${B} bg-sky-100/70 px-1.5 py-1 text-center text-[11px] font-semibo
 /** Colour of a reference figure: green = this month is ahead of it, red = behind. */
 const tone = d => (d > 0 ? 'text-emerald-700' : d < 0 ? 'text-red-600' : 'text-slate-500')
 
-function Table({ edit, cols, types, ev, evAll, before, nowLabel, refLabel, refNote, targets, period, unit, targetLabel }) {
+function Table({ edit, cols, types, ev, evAll, colOf, before, beforeAsOf, nowLabel, refLabel, refNote, targets, period, unit, targetLabel }) {
   const val = recs => (unit === 'sites' ? countSites(recs) : sumQis(recs))
-  const cell = (c, inPlace, [from, to], src = ev) => once(src[c.ev].filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to))
   /** { colKey: { n, recs } } for one row */
-  const line = (inPlace, range, src) => {
-    const x = {}
-    for (const c of cols) if (c.ev) { const recs = cell(c, inPlace, range, src); x[c.k] = { recs, n: val(recs), qis: sumQis(recs) } }
+  const line = (inPlace, [from, to], src = ev, asOf) => {
+    const pick = recs => recs.filter(r => types.includes(r.type) && inPlace(r) && r.day >= from && r.day <= to)
+    // Each site once, under the stage it is at. Handed over in another month = that month's handover, so not here.
+    const x = {}, by = { ho: once(pick(src.ho)), en: once(pick(src.en)) }, handed = new Set(by.ho.map(r => r.site))
+    for (const r of once(pick(src.worked))) {
+      const k = colOf(r, asOf)
+      if (k !== 'ho' && !handed.has(r.site)) (by[k] ||= []).push(r)
+    }
+    for (const c of cols) if (!c.of) { const recs = by[c.k] || []; x[c.k] = { recs, n: val(recs), qis: sumQis(recs) } }
     for (const c of cols) if (c.of) x[c.k] = { recs: once(c.of.flatMap(k => x[k].recs)), n: c.of.reduce((a, k) => a + x[k].n, 0), parts: c.of.map(k => ({ k, h: cols.find(y => y.k === k).h, recs: x[k].recs })) }
     return x
   }
   const other = r => !CITIES.includes(r.city)
   const rows = [...CITIES.map(c => [c, r => r.city === c, targets?.[c] || 0]), ['Others', other, targets ? Object.entries(targets).reduce((a, [c, n]) => a + (CITIES.includes(c) ? 0 : n), 0) : 0]]
-    .map(([name, test, target]) => ({ name, target, x: line(test, period), was: before && line(test, before, evAll) })).filter(r => r.target || (edit && r.name !== 'Others' && edit.shown(r.name)) || cols.some(c => r.x[c.k].recs.length))
-  const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
+    .map(([name, test, target]) => ({ name, target, x: line(test, period), was: before && line(test, before, evAll, beforeAsOf) })).filter(r => r.target || (edit && r.name !== 'Others' && edit.shown(r.name)) || cols.some(c => r.x[c.k].recs.length))
+  const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll, beforeAsOf) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const span = before ? 2 : 1
-  const headCell = c => <th key={c.k} colSpan={span} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; listed under both.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
+  const headCell = c => <th key={c.k} colSpan={span} title={c.of ? 'Sites added or moved ahead in the period, each counted once, under the stage it is at now.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
   const SUB = `${B} px-0.5 py-0.5 text-center text-[10px] font-semibold leading-tight`
   /** The reference column: its own cell beside this month's. Opens its own sites. */
   const was = (c, r, who, bold = '') => {
@@ -94,7 +107,6 @@ function Table({ edit, cols, types, ev, evAll, before, nowLabel, refLabel, refNo
   }
   const number = (c, r, who) => {
     const { n, recs, parts } = r.x[c.k]
-    // A total can differ from the QIS of its list (sites in two stages), so it prints its own number and opens the list
     return c.of ? !n && r.was?.[c.k].n ? '0' : <Total n={n} recs={recs} parts={parts} title={`City progress · ${c.h} · ${who}`} /> : <Num recs={recs} title={`City progress · ${c.h} · ${who}`} zero={c.vsTarget && r.target ? <span className="text-white">0</span> : r.was?.[c.k].n ? <span className="text-slate-700">0</span> : ''} />
   }
   return (
@@ -146,7 +158,7 @@ export default function CityProgress({ s, deals, canEdit = false, onTargets }) {
   const [, ticks, types] = useTypeTicks(s, 'progress')
   const [unit, setUnit] = useSessionState('dash:progress:unit', 'qis')
   const { rows: moves, error } = useMoves(deals)
-  const ev = useEvents(s, moves)
+  const { ev, colOf } = useEvents(s, moves)
   const from = s.months[0] + '-01', end = lastDay(s.months[s.months.length - 1])
   const single = s.months.length === 1, current = single && s.months[0] === s.cur
   const to = end > s.today ? s.today : end
@@ -161,7 +173,7 @@ export default function CityProgress({ s, deals, canEdit = false, onTargets }) {
   // Column names in words, for someone seeing the table for the first time
   const nowLabel = current ? 'This month' : monthName(s.months[0], { month: 'short' })
   const refLabel = ref === 'week' ? 'Last week' : current ? 'Last month' : monthName(prev, { month: 'short' })
-  const refNote = !before ? '' : ref === 'week' ? `Last week = this month up to ${dm(before[1])}` : `${refLabel} = full ${monthName(prev, { month: 'long' })}`
+  const refNote = !before ? '' : ref === 'week' ? `Last week = this table as it stood on ${dm(before[1])}` : `${refLabel} = sites worked on in ${monthName(prev, { month: 'long' })}, under the stage they are at now`
   // Months picked with a gap between them only count the months picked
   const inMonths = useMemo(() => Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, v.filter(r => s.months.includes(r.day.slice(0, 7)))])), [ev, s.months])
   // Property acquisition has one target for Franchise and Private together, so with only one of them ticked there is none to show
@@ -182,7 +194,7 @@ export default function CityProgress({ s, deals, canEdit = false, onTargets }) {
         </div>
         {error && <p className="bg-red-50 px-4 py-2 text-xs font-semibold text-red-700">The stage history could not be loaded, so stage numbers may be missing. Refresh the page.</p>}
         {!moves && !error ? <p className="py-10 text-center text-sm text-slate-400">Loading…</p> : (
-          <div className="p-2"><Table edit={edit} cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} before={before} nowLabel={nowLabel} refLabel={refLabel} refNote={refNote} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
+          <div className="p-2"><Table edit={edit} cols={colsFor(pa.length > 0, spp)} types={types} ev={inMonths} evAll={ev} colOf={colOf} before={before} beforeAsOf={ref === 'week' ? before?.[1] : undefined} nowLabel={nowLabel} refLabel={refLabel} refNote={refNote} targets={targets} period={[from, to]} unit={unit} targetLabel={targetLabel} /></div>
         )}
       </section>
     </DashCtx.Provider>
