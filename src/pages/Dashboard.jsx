@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Printer } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -6,7 +6,7 @@ import { errMsg } from '../lib/supabase'
 import { useDeals, EMPTY_FILTERS, fetchNetworkPoints } from '../lib/deals'
 import { useConfig } from '../lib/config'
 import { useSessionState } from '../lib/session'
-import { buildSummary, countSites, sumQis, PIPE_STAGES } from '../lib/summary'
+import { buildSummary, countSites, sumQis, valueOf, PIPE_STAGES } from '../lib/summary'
 import { isTill, monthsLabel, thisMonth, TILL } from '../lib/months'
 import { exportWorkbook, DEAL_COLUMNS } from '../lib/excel'
 import { fmtDate, fmtNum, INTENTS, SITE_FORMATS } from '../lib/format'
@@ -36,7 +36,7 @@ export default function Dashboard() {
   const [filters, setFilters] = useSessionState('dash:filters:v2', EMPTY_FILTERS)
   const [months, setMonths] = useSessionState('dash:months', () => [thisMonth()])
   const [unit, setUnit] = useSessionState('dash:unit', 'qis')
-  const [list, setList] = useState(null) // { title, recs }
+  const [list, setList] = useState(null) // { title, recs, sum? }  sum = { parts: [{ k, h, recs }], unit } for a number that adds up several columns
   const [exporting, setExporting] = useState(false)
   useEffect(() => { fetchNetworkPoints().then(setNetwork).catch(() => setNetwork([])) }, [])
 
@@ -51,7 +51,7 @@ export default function Dashboard() {
   if (loading || !s || !all) return <PageLoader />
 
   const label = monthsLabel(months), till = isTill(months)
-  const open = (title, recs) => setList({ title, recs })
+  const open = (title, recs, sum) => setList({ title, recs, sum })
 
   return (
     <DashCtx.Provider value={{ unit, open, reload }}>
@@ -92,7 +92,8 @@ const NO_F = { q: '', region: [], city: [], owner: [], stage: [] }
 function SitesModal({ list, onClose, deals, reload, cities = [] }) {
   const [type, setType] = useState('')
   const [f, setF] = useState(NO_F)
-  useEffect(() => { setType(''); setF(NO_F) }, [list])
+  const [part, setPart] = useState('')
+  useEffect(() => { setType(''); setF(NO_F); setPart('') }, [list])
   if (!list) return null
   const regionOf = Object.fromEntries(cities.map(c => [c.name, c.region]))
   const byId = Object.fromEntries(deals.map(d => [d.id, d]))
@@ -102,8 +103,16 @@ function SitesModal({ list, onClose, deals, reload, cities = [] }) {
   const stageOf = r => dealOf(r)?.stage_name || (r.source ? 'Energized' : 'Not set')
   const opts = get => [...new Set(list.recs.map(get))].sort().map(v => ({ value: v, label: v }))
   const q = f.q.trim().toLowerCase()
-  const kept = list.recs.filter(r => (!f.region.length || f.region.includes(regionOfRec(r))) && (!f.city.length || f.city.includes(r.city)) && (!f.owner.length || f.owner.includes(ownerOf(r))) && (!f.stage.length || f.stage.includes(stageOf(r)))
-    && (!q || [r.name, dealOf(r)?.name, dealOf(r)?.site_code, r.city, ownerOf(r)].some(v => v && String(v).toLowerCase().includes(q))))
+  const match = r => (!f.region.length || f.region.includes(regionOfRec(r))) && (!f.city.length || f.city.includes(r.city)) && (!f.owner.length || f.owner.includes(ownerOf(r))) && (!f.stage.length || f.stage.includes(stageOf(r)))
+    && (!q || [r.name, dealOf(r)?.name, dealOf(r)?.site_code, r.city, ownerOf(r)].some(v => v && String(v).toLowerCase().includes(q)))
+  // A total that adds up several columns: the same total here, split by column. Clicking a column lists only its sites.
+  const parts = (list.sum?.parts || []).map(p => ({ ...p, recs: p.recs.filter(r => match(r) && (!type || r.type === type)) }))
+  // It lists a site under every column that counts it, so the rows add up to the number clicked
+  const groups = list.sum ? list.sum.parts.filter(p => !part || p.k === part).map(p => ({ h: p.h, recs: p.recs.filter(match) })) : null
+  const base = list.sum ? list.sum.parts.flatMap(p => p.recs) : list.recs
+  const kept = groups ? groups.flatMap(g => g.recs) : list.recs.filter(match)
+  const count = xs => (groups ? xs.length : countSites(xs))
+  const ofType = d => !type || (d.site_type || 'Not set') === type
   const events = list.recs.some(r => r.source)
   const recs = kept.filter(r => !type || r.type === type)
   const rows = events ? [] : kept.map(dealOf)
@@ -111,7 +120,7 @@ function SitesModal({ list, onClose, deals, reload, cities = [] }) {
   const any = f.q || f.region.length || f.city.length || f.owner.length || f.stage.length
   const set = patch => setF(x => ({ ...x, ...patch }))
   return (
-    <Modal open onClose={onClose} wide="xl" title={`${list.title} · ${fmtNum(sumQis(recs))} QIS · ${countSites(recs)} sites`} footer={<button className="btn-primary" onClick={onClose}>Close</button>}>
+    <Modal open onClose={onClose} wide="xl" title={`${list.title} · ${fmtNum(sumQis(recs))} QIS · ${count(recs)} sites`} footer={<button className="btn-primary" onClick={onClose}>Close</button>}>
       <div className="mb-3 flex flex-wrap items-center gap-1.5 [&_.input]:!min-w-0 [&_.input]:!py-1.5 [&_.input]:!text-sm">
         <input className="input w-48" placeholder="Search site, ID, owner" value={f.q} onChange={e => set({ q: e.target.value })} />
         <MultiSelect allLabel="All regions" noun="regions" value={f.region} onChange={region => set({ region })} options={opts(regionOfRec)} />
@@ -119,11 +128,12 @@ function SitesModal({ list, onClose, deals, reload, cities = [] }) {
         <MultiSelect allLabel="All owners" noun="owners" value={f.owner} onChange={owner => set({ owner })} options={opts(ownerOf)} />
         <MultiSelect allLabel="All stages" noun="stages" value={f.stage} onChange={stage => set({ stage })} options={opts(stageOf)} />
         {any ? <button className="btn-ghost !px-2 !py-1.5 text-sm" onClick={() => setF(NO_F)}><X className="h-4 w-4" />Clear</button> : null}
-        {any ? <span className="text-xs text-slate-500">{countSites(kept)} of {countSites(list.recs)} sites</span> : null}
+        {any ? <span className="text-xs text-slate-500">{count(kept)} of {count(base)} sites</span> : null}
       </div>
+      {parts.length > 0 && <SumStrip parts={parts} unit={list.sum.unit} value={part} onChange={setPart} />}
       {!events ? <>
         <TypeSplit rows={rows} value={type} onChange={setType} />
-        <div className="max-h-[62vh] overflow-auto"><PlanTable rows={rows.filter(r => !type || (r.site_type || 'Not set') === type)} onChanged={reload} /></div>
+        <div className="max-h-[62vh] overflow-auto"><PlanTable rows={rows.filter(ofType)} groups={groups?.map(g => ({ h: g.h, rows: g.recs.map(dealOf).filter(ofType) }))} onChanged={reload} /></div>
       </> : <>
         <div className="mb-3 flex flex-wrap gap-2 text-sm">{types.length > 1 && ['', ...types].map(t => {
           const xs = kept.filter(r => !t || r.type === t)
@@ -139,6 +149,21 @@ function SitesModal({ list, onClose, deals, reload, cities = [] }) {
         </div>
       </>}
     </Modal>
+  )
+}
+
+/** The total clicked on, and the columns it adds up: "202 = Under disn 84 + ...". A site in two columns is in the total twice. */
+function SumStrip({ parts, unit, value, onChange }) {
+  const val = recs => valueOf(recs, unit), all = parts.flatMap(p => p.recs), word = unit === 'sites' ? '' : ' QIS'
+  const btn = on => `rounded-lg border px-2.5 py-1 ${on ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'}`
+  return (
+    <div className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" aria-pressed={!value} onClick={() => onChange('')} className={btn(!value)}>Total <b>{fmtNum(parts.reduce((a, p) => a + val(p.recs), 0))}</b>{word}</button>
+        {parts.map((p, i) => <Fragment key={p.k}><span className="text-slate-500">{i ? '+' : '='}</span><button type="button" aria-pressed={value === p.k} onClick={() => onChange(value === p.k ? '' : p.k)} className={btn(value === p.k)}>{p.h} <b>{fmtNum(val(p.recs))}</b></button></Fragment>)}
+      </div>
+      <p className="mt-1 text-xs text-slate-600">{countSites(all)} different sites. A site that moved through two stages is counted and listed under both.</p>
+    </div>
   )
 }
 

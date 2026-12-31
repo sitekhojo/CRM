@@ -76,7 +76,7 @@ function Table({ edit, cols, types, ev, evAll, before, nowLabel, refLabel, refNo
   const line = (inPlace, range, src) => {
     const x = {}
     for (const c of cols) if (c.ev) { const recs = cell(c, inPlace, range, src); x[c.k] = { recs, n: val(recs), qis: sumQis(recs) } }
-    for (const c of cols) if (c.of) x[c.k] = { recs: once(c.of.flatMap(k => x[k].recs)), n: c.of.reduce((a, k) => a + x[k].n, 0) }
+    for (const c of cols) if (c.of) x[c.k] = { recs: once(c.of.flatMap(k => x[k].recs)), n: c.of.reduce((a, k) => a + x[k].n, 0), parts: c.of.map(k => ({ k, h: cols.find(y => y.k === k).h, recs: x[k].recs })) }
     return x
   }
   const other = r => !CITIES.includes(r.city)
@@ -85,17 +85,17 @@ function Table({ edit, cols, types, ev, evAll, before, nowLabel, refLabel, refNo
   const total = { target: rows.reduce((a, r) => a + r.target, 0), x: line(() => true, period), was: before && line(() => true, before, evAll) }
   const max = Object.fromEntries(cols.map(c => [c.k, Math.max(1, ...rows.map(r => r.x[c.k].n))]))
   const span = before ? 2 : 1
-  const headCell = c => <th key={c.k} colSpan={span} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; the list shows it once.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
+  const headCell = c => <th key={c.k} colSpan={span} title={c.of ? 'The stage columns added up. A site that moved through two stages is counted in both; listed under both.' : undefined} className={`${HEAD} ${c.of ? '!bg-emerald-100' : ''}`}>{c.h}</th>
   const SUB = `${B} px-0.5 py-0.5 text-center text-[10px] font-semibold leading-tight`
   /** The reference column: its own cell beside this month's. Opens its own sites. */
   const was = (c, r, who, bold = '') => {
     const w = r.was[c.k], n = r.x[c.k].n
-    return <td className={`${B} bg-slate-50 px-1 text-center ${bold} ${tone(n - w.n)}`}>{w.n ? <Total n={w.n} recs={w.recs} title={`City progress · ${c.h} · ${who} · ${dm(before[0])} – ${dm(before[1])}`} /> : n ? '0' : null}</td>
+    return <td className={`${B} bg-slate-50 px-1 text-center ${bold} ${tone(n - w.n)}`}>{w.n ? <Total n={w.n} recs={w.recs} parts={w.parts} title={`City progress · ${c.h} · ${who} · ${dm(before[0])} – ${dm(before[1])}`} /> : n ? '0' : null}</td>
   }
   const number = (c, r, who) => {
-    const { n, recs } = r.x[c.k]
+    const { n, recs, parts } = r.x[c.k]
     // A total can differ from the QIS of its list (sites in two stages), so it prints its own number and opens the list
-    return c.of ? !n && r.was?.[c.k].n ? '0' : <Total n={n} recs={recs} title={`City progress · all stages, each site once · ${who}`} /> : <Num recs={recs} title={`City progress · ${c.h} · ${who}`} zero={c.vsTarget && r.target ? <span className="text-white">0</span> : r.was?.[c.k].n ? <span className="text-slate-700">0</span> : ''} />
+    return c.of ? !n && r.was?.[c.k].n ? '0' : <Total n={n} recs={recs} parts={parts} title={`City progress · ${c.h} · ${who}`} /> : <Num recs={recs} title={`City progress · ${c.h} · ${who}`} zero={c.vsTarget && r.target ? <span className="text-white">0</span> : r.was?.[c.k].n ? <span className="text-slate-700">0</span> : ''} />
   }
   return (
     <div className="min-w-0 overflow-x-auto">
@@ -135,9 +135,9 @@ function Table({ edit, cols, types, ev, evAll, before, nowLabel, refLabel, refNo
   )
 }
 
-function Total({ n, recs, title, className = '' }) {
-  const { open } = useDash()
-  return n ? <button type="button" title="Click to see the sites" className={`decoration-dotted underline-offset-4 hover:underline ${className}`} onClick={() => open(title, recs)}>{fmtNum(n)}</button> : null
+function Total({ n, recs, parts, title, className = '' }) {
+  const { open, unit } = useDash()
+  return n ? <button type="button" title="Click to see the sites" className={`decoration-dotted underline-offset-4 hover:underline ${className}`} onClick={() => open(title, recs, parts && { parts, unit })}>{fmtNum(n)}</button> : null
 }
 
 /** One table for the site types ticked, with its own QIS / Sites switch. */

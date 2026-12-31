@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDeals, applyFilters, EMPTY_FILTERS, fetchNetworkPoints, exitOf, isHandedOver, isTrackerSite, addedDay, isBulkImport } from '../lib/deals'
 import { useConfig } from '../lib/config'
@@ -237,18 +237,22 @@ export function TypeSplit({ rows, value, onChange }) {
   )
 }
 
-/** Editable planning table: stage, intent, QIS, expected HO / energisation dates, owner. */
-export function PlanTable({ rows, onChanged, today }) {
+/**
+ * Editable planning table: stage, intent, QIS, expected HO / energisation dates, owner.
+ * `groups` [{ h, rows }] shows the same rows under headings; a site can be in more than one group.
+ */
+export function PlanTable({ rows, groups, onChanged, today }) {
   const t = today || todayIso()
   const [remarks, setRemarks] = useState({})
-  const idsKey = rows.map(r => r.id).sort().join(',')
-  const loadRemarks = () => fetchRemarks(rows.map(r => r.id)).then(setRemarks).catch(() => {})
+  const ids = [...new Set(rows.map(r => r.id))]
+  const idsKey = [...ids].sort().join(',')
+  const loadRemarks = () => fetchRemarks(ids).then(setRemarks).catch(() => {})
   useEffect(() => { loadRemarks() }, [idsKey]) // eslint-disable-line
   const [moves, setMoves] = useState({})
-  const loadMoves = () => fetchDateChanges(rows.map(r => r.id)).then(setMoves).catch(() => {})
+  const loadMoves = () => fetchDateChanges(ids).then(setMoves).catch(() => {})
   useEffect(() => { loadMoves() }, [idsKey]) // eslint-disable-line
   const changed = (...a) => { onChanged?.(...a); setTimeout(loadMoves, 400) }
-  const sorted = [...rows].sort((a, b) => String(a.extra?.expected_ho || a.extra?.expected_en || '9').localeCompare(String(b.extra?.expected_ho || b.extra?.expected_en || '9')))
+  const sort = xs => [...xs].sort((a, b) => String(a.extra?.expected_ho || a.extra?.expected_en || '9').localeCompare(String(b.extra?.expected_ho || b.extra?.expected_en || '9')))
   const late = (d, active = true) => active && d && d < t
   if (!rows.length) return <p className="p-6 text-center text-sm text-slate-400">No sites here.</p>
   return (
@@ -258,7 +262,9 @@ export function PlanTable({ rows, onChanged, today }) {
           <th className="px-2 py-2 text-right">QIS</th><th className="px-2 py-2">Expected HO / HO date</th><th className="px-2 py-2">HO date trend</th><th className="px-2 py-2">Expected energisation</th><th className="px-2 py-2">Energisation trend</th><th className="px-2 py-2">Owner</th><th className="px-2 py-2">Remarks <span className="normal-case text-slate-400">(latest)</span></th></tr>
       </thead>
       <tbody className="divide-y divide-slate-100">
-        {sorted.map(r => (
+        {(groups?.filter(g => g.rows.length) || [{ rows }]).map((g, i) => <Fragment key={g.h || i}>
+        {g.h && <tr className="bg-emerald-50"><td colSpan={12} className="px-3 py-1.5 font-bold text-navy-900">{g.h} · {g.rows.length} {g.rows.length === 1 ? 'site' : 'sites'} · {fmtNum(g.rows.reduce((a, r) => a + qisOf(r), 0))} QIS</td></tr>}
+        {sort(g.rows).map(r => (
           <tr key={r.id} className="hover:bg-slate-50">
             <td className="max-w-[260px] px-3 py-2"><Link className="block truncate font-semibold text-slate-900 hover:text-brand-700" to={`/app/deals/${r.id}`}>{r.name}</Link><div className="font-mono text-[10px] text-slate-400">{r.site_code} · {r.record_type === 'lead' ? 'Lead' : 'Deal'}</div></td>
             <td className="px-2 py-2">{r.city}</td>
@@ -276,6 +282,7 @@ export function PlanTable({ rows, onChanged, today }) {
             <td className="px-2 py-1"><RemarksCell deal={r} list={remarks[r.id]} onChanged={loadRemarks} /></td>
           </tr>
         ))}
+        </Fragment>)}
       </tbody>
       <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
         <tr><td className="px-3 py-2" colSpan={5}>{(() => { const live = rows.filter(r => r.stage_category !== 'dropped'); return <>Total · {live.length} {live.length === 1 ? 'site' : 'sites'}{live.length < rows.length && <span className="ml-1 font-normal text-slate-400">(excl. {rows.length - live.length} dropped)</span>}</> })()}</td><td className="px-2 py-2 text-right">{fmtNum(rows.filter(r => r.stage_category !== 'dropped').reduce((a, r) => a + qisOf(r), 0))}</td><td colSpan={6} /></tr>
